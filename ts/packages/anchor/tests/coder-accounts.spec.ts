@@ -426,4 +426,104 @@ describe("coder.accounts", () => {
     // (1 + 2 + 8). `size` counts a variable-length type as 1.
     assert.strictEqual(coder.accounts.size("GenericAccount"), 46);
   });
+
+  test("rejects an account buffer shorter than the declared layout", () => {
+    const discriminator = [9, 8, 7, 6, 5, 4, 3, 2];
+    const idl: Idl = {
+      address: "Test111111111111111111111111111111111111111",
+      metadata: {
+        name: "short_account",
+        version: "0.0.0",
+        spec: "0.1.0",
+      },
+      instructions: [],
+      accounts: [
+        { name: "Counter", discriminator },
+        { name: "Owner", discriminator },
+        { name: "Maybe", discriminator },
+      ],
+      types: [
+        {
+          name: "Counter",
+          type: {
+            kind: "struct",
+            fields: [{ name: "amount", type: "u64" }],
+          },
+        },
+        {
+          name: "Owner",
+          type: {
+            kind: "struct",
+            fields: [{ name: "owner", type: "pubkey" }],
+          },
+        },
+        {
+          name: "Maybe",
+          type: {
+            kind: "struct",
+            fields: [{ name: "amount", type: { option: "u64" } }],
+          },
+        },
+      ],
+    };
+    const coder = new BorshCoder(idl);
+    const disc = Buffer.from(discriminator);
+
+    const fullCounter = Buffer.concat([
+      disc,
+      Buffer.from([4, 0, 0, 0, 0, 0, 0, 0]),
+    ]);
+    assert.ok(
+      coder.accounts.decode("Counter", fullCounter).amount.eq(new BN(4))
+    );
+    // Three of the eight amount bytes must not decode.
+    assert.throws(
+      () =>
+        coder.accounts.decode(
+          "Counter",
+          Buffer.concat([disc, Buffer.from([4, 0, 0])])
+        ),
+      /remaining bytes/
+    );
+
+    const key = Buffer.alloc(32, 7);
+    assert.ok(
+      Buffer.from(
+        coder.accounts
+          .decode("Owner", Buffer.concat([disc, key]))
+          .owner.toBytes()
+      ).equals(key)
+    );
+    assert.throws(
+      () =>
+        coder.accounts.decode(
+          "Owner",
+          Buffer.concat([disc, Buffer.from([1, 2, 3, 4])])
+        ),
+      /remaining bytes/
+    );
+
+    assert.ok(
+      coder.accounts
+        .decode(
+          "Maybe",
+          Buffer.concat([disc, Buffer.from([1, 4, 0, 0, 0, 0, 0, 0, 0])])
+        )
+        .amount.eq(new BN(4))
+    );
+    assert.strictEqual(
+      coder.accounts.decode("Maybe", Buffer.concat([disc, Buffer.from([0])]))
+        .amount,
+      null
+    );
+    // A Some tag plus one u64 byte must not decode.
+    assert.throws(
+      () =>
+        coder.accounts.decode(
+          "Maybe",
+          Buffer.concat([disc, Buffer.from([1, 4])])
+        ),
+      /remaining bytes/
+    );
+  });
 });

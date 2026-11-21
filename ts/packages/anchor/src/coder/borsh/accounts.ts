@@ -85,6 +85,30 @@ export class BorshAccountsCoder<A extends string = string>
     if (!layout) {
       throw new Error(`Unknown account: ${accountName}`);
     }
+    // Blob-backed fields (u64, pubkey, and those nested in option or enum)
+    // slice a short buffer instead of failing. Reject that before decode so a
+    // truncated account cannot come back as a smaller number or key.
+    let span = layout.layout.span;
+    if (span < 0) {
+      try {
+        span = layout.layout.getSpan(data);
+      } catch (err) {
+        // A struct reports "indeterminate span" when a field rejects a short
+        // buffer. Decoding raises the field's own length error. If decode
+        // does not fail, keep the span error instead of returning a short read.
+        try {
+          layout.layout.decode(data);
+        } catch (decodeErr) {
+          throw decodeErr;
+        }
+        throw err;
+      }
+    }
+    if (!Number.isSafeInteger(span) || span < 0 || data.length < span) {
+      throw new RangeError(
+        `Invalid account "${accountName}": need ${span} bytes, only ${data.length} remaining bytes`
+      );
+    }
     return layout.layout.decode(data);
   }
 
