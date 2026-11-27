@@ -16,6 +16,8 @@ The minor version will be incremented upon a breaking change and the patch versi
 
 ### Fixes
 
+- lang-v2: Resolve aliases of built-in and `#[pod_wrapper]` types, and renamed `declare_program!` imports, in the IDL ([#5368](https://github.com/otter-sec/anchor/pull/5368)).
+
 ### Breaking
 
 - Anchor v2 removes `AccountLoader` and moves `AccountCursor` to the hidden macro support namespace.
