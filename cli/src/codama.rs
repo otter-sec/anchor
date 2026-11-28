@@ -1315,12 +1315,14 @@ fn pda_seed_node_from_anchor(
                 .iter()
                 .find(|a| a.get("name").and_then(JsonValue::as_str) == Some(arg_name.as_str()))
                 .ok_or_else(|| anyhow!("Arg seed `{path}` not found in instruction arguments"))?;
-            // Anchor PDA seeds use the raw UTF-8 bytes of a string argument
+            // Anchor PDA seeds use the raw bytes of a string or bytes argument
             // (no Borsh size prefix); detect that pattern and unwrap so the
             // generated codec doesn't write the length on-chain.
             let arg_type = arg_node.get("type").cloned().unwrap_or_else(|| json!("u8"));
             let unwrapped = if is_borsh_string(&arg_type) {
                 json!({ "kind": "stringTypeNode", "encoding": "utf8" })
+            } else if is_borsh_bytes(&arg_type) {
+                bytes_node()
             } else {
                 arg_type
             };
@@ -1355,6 +1357,24 @@ fn is_borsh_string(ty: &JsonValue) -> bool {
         o.get("kind").and_then(JsonValue::as_str) == Some("stringTypeNode")
             && o.get("encoding").and_then(JsonValue::as_str) == Some("utf8")
     });
+    let prefix_ok = prefix.is_some_and(|o| {
+        o.get("kind").and_then(JsonValue::as_str) == Some("numberTypeNode")
+            && o.get("format").and_then(JsonValue::as_str) == Some("u32")
+    });
+    inner_ok && prefix_ok
+}
+
+fn is_borsh_bytes(ty: &JsonValue) -> bool {
+    let Some(obj) = ty.as_object() else {
+        return false;
+    };
+    if obj.get("kind").and_then(JsonValue::as_str) != Some("sizePrefixTypeNode") {
+        return false;
+    }
+    let inner = obj.get("type").and_then(JsonValue::as_object);
+    let prefix = obj.get("prefix").and_then(JsonValue::as_object);
+    let inner_ok =
+        inner.is_some_and(|o| o.get("kind").and_then(JsonValue::as_str) == Some("bytesTypeNode"));
     let prefix_ok = prefix.is_some_and(|o| {
         o.get("kind").and_then(JsonValue::as_str) == Some("numberTypeNode")
             && o.get("format").and_then(JsonValue::as_str) == Some("u32")
@@ -1776,6 +1796,27 @@ mod tests {
         let seed = &acc["defaultValue"]["pda"]["seeds"][0];
         assert_eq!(seed["type"]["kind"], "stringTypeNode");
         assert_eq!(seed["type"]["encoding"], "utf8");
+    }
+
+    #[test]
+    fn pda_arg_bytes_seed_unwraps_borsh_prefix() {
+        let idl = json!({
+            "address": "11111111111111111111111111111111",
+            "metadata": { "name": "demo", "version": "0.1.0", "spec": "0.1.0" },
+            "instructions": [{
+                "name": "f",
+                "discriminator": [0,0,0,0,0,0,0,0],
+                "accounts": [{
+                    "name": "vault",
+                    "pda": { "seeds": [{ "kind": "arg", "path": "data" }] }
+                }],
+                "args": [{ "name": "data", "type": "bytes" }]
+            }]
+        });
+        let root = convert_str(&serde_json::to_string(&idl).unwrap());
+        let acc = &root["program"]["instructions"][0]["accounts"][0];
+        let seed = &acc["defaultValue"]["pda"]["seeds"][0];
+        assert_eq!(seed["type"], json!({ "kind": "bytesTypeNode" }));
     }
 
     #[test]
