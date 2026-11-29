@@ -378,6 +378,17 @@ describe("ProgramError", () => {
     expect(programError?.code).toEqual(6000);
   });
 
+  it("falls back to the full error when the RPC message is empty", () => {
+    const err = new SendTransactionError({
+      action: "simulate",
+      signature: "",
+      transactionMessage: "",
+      logs,
+    });
+
+    expect(ProgramError.parse(err, idlErrors)?.code).toEqual(6000);
+  });
+
   it("returns null for an error without a custom code", () => {
     const err = new SendTransactionError({
       action: "simulate",
