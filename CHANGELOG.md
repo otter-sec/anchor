@@ -14,6 +14,7 @@ The minor version will be incremented upon a breaking change and the patch versi
 
 ### Fixes
 
+- lang-v2: Stop exporting `__anchor_dispatch` from a `cpi` build, so a caller no longer links the callee's handlers and two levels of `cpi` dependencies link ([#5254](https://github.com/otter-sec/anchor/pull/5254)).
 - lang-v2: Avoid writing-back `BorshAccount` data if unchanged ([#5369](https://github.com/otter-sec/anchor/pull/5369)).
 
 ### Breaking
