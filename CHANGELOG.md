@@ -14,6 +14,7 @@ The minor version will be incremented upon a breaking change and the patch versi
 
 ### Fixes
 
+- spl-v2: Turn off `anchor-lang`'s `guardrails` when `anchor-spl` is built without its `guardrails` feature ([#5272](https://github.com/otter-sec/anchor/pull/5272)).
 - lang-v2: Avoid writing-back `BorshAccount` data if unchanged ([#5369](https://github.com/otter-sec/anchor/pull/5369)).
 
 ### Breaking
