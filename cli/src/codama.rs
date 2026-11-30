@@ -1345,41 +1345,34 @@ fn pda_seed_node_from_anchor(
 }
 
 fn is_borsh_string(ty: &JsonValue) -> bool {
-    let Some(obj) = ty.as_object() else {
-        return false;
-    };
-    if obj.get("kind").and_then(JsonValue::as_str) != Some("sizePrefixTypeNode") {
-        return false;
-    }
-    let inner = obj.get("type").and_then(JsonValue::as_object);
-    let prefix = obj.get("prefix").and_then(JsonValue::as_object);
-    let inner_ok = inner.is_some_and(|o| {
+    u32_size_prefixed(ty).is_some_and(|o| {
         o.get("kind").and_then(JsonValue::as_str) == Some("stringTypeNode")
             && o.get("encoding").and_then(JsonValue::as_str) == Some("utf8")
-    });
-    let prefix_ok = prefix.is_some_and(|o| {
-        o.get("kind").and_then(JsonValue::as_str) == Some("numberTypeNode")
-            && o.get("format").and_then(JsonValue::as_str) == Some("u32")
-    });
-    inner_ok && prefix_ok
+    })
 }
 
 fn is_borsh_bytes(ty: &JsonValue) -> bool {
-    let Some(obj) = ty.as_object() else {
-        return false;
-    };
+    u32_size_prefixed(ty)
+        .is_some_and(|o| o.get("kind").and_then(JsonValue::as_str) == Some("bytesTypeNode"))
+}
+
+/// Returns the inner type of a `sizePrefixTypeNode` with a `u32` prefix.
+fn u32_size_prefixed(ty: &JsonValue) -> Option<&Map<String, JsonValue>> {
+    let obj = ty.as_object()?;
     if obj.get("kind").and_then(JsonValue::as_str) != Some("sizePrefixTypeNode") {
-        return false;
+        return None;
     }
-    let inner = obj.get("type").and_then(JsonValue::as_object);
-    let prefix = obj.get("prefix").and_then(JsonValue::as_object);
-    let inner_ok =
-        inner.is_some_and(|o| o.get("kind").and_then(JsonValue::as_str) == Some("bytesTypeNode"));
-    let prefix_ok = prefix.is_some_and(|o| {
-        o.get("kind").and_then(JsonValue::as_str) == Some("numberTypeNode")
-            && o.get("format").and_then(JsonValue::as_str) == Some("u32")
-    });
-    inner_ok && prefix_ok
+    let prefix_ok = obj
+        .get("prefix")
+        .and_then(JsonValue::as_object)
+        .is_some_and(|o| {
+            o.get("kind").and_then(JsonValue::as_str) == Some("numberTypeNode")
+                && o.get("format").and_then(JsonValue::as_str) == Some("u32")
+        });
+    if !prefix_ok {
+        return None;
+    }
+    obj.get("type").and_then(JsonValue::as_object)
 }
 
 // ---------------------------------------------------------------------------
