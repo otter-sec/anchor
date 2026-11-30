@@ -4371,16 +4371,10 @@ fn deserialize_idl_type_to_json(
             json!(<i128 as AnchorDeserialize>::deserialize(data)?)
         }
         IdlType::U256 => {
-            bail!(
-                "U256 is not yet supported by `anchor account`: the u256 IDL standard is not \
-                 complete"
-            )
+            bail!("U256 is not supported by `anchor account`")
         }
         IdlType::I256 => {
-            bail!(
-                "I256 is not yet supported by `anchor account`: the i256 IDL standard is not \
-                 complete"
-            )
+            bail!("I256 is not supported by `anchor account`")
         }
         IdlType::Bytes => JsonValue::Array(
             <Vec<u8> as AnchorDeserialize>::deserialize(data)?
@@ -4403,7 +4397,7 @@ fn deserialize_idl_type_to_json(
                 JsonValue::Array(array_data)
             }
             IdlArrayLen::Generic(_) => {
-                bail!("Generic array length is not yet supported by `anchor account`")
+                bail!("Generic array length is not supported by `anchor account`")
             }
         },
         IdlType::Option(ty) => {
