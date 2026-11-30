@@ -1,7 +1,6 @@
 pub use pinocchio::cpi::{set_return_data, MAX_RETURN_DATA};
 use {
-    crate::{address_eq, require, Address, CpiHandle, CpiInstruction},
-    alloc::vec::Vec,
+    crate::{address_eq, require, Address, CpiHandle, CpiInstruction, Vec},
     core::{mem::MaybeUninit, slice::from_raw_parts},
     pinocchio::{
         cpi::{CpiAccount, Seed, Signer},
@@ -12,9 +11,40 @@ use {
 
 /// Get the return data from an invoked program.
 ///
-/// The payload stays in Pinocchio's allocator-neutral return-data buffer.
-pub fn get_return_data() -> Option<(crate::Address, pinocchio::cpi::ReturnData)> {
-    pinocchio::cpi::get_return_data().map(|data| (*data.program_id(), data))
+/// The returned address identifies the program that most recently set the
+/// data. Callers should check it against the expected program ID.
+pub fn get_return_data() -> Option<(Address, Vec<u8>)> {
+    #[cfg(any(target_os = "solana", target_arch = "bpf"))]
+    {
+        // We *could* call `sol_get_return_data` with 0 length to get the real required
+        // size instead of overallocating. However, we'd pay the base syscall cost
+        // to save on heap memory which Anchor uses sparingly.
+        let mut data = Vec::<u8>::with_capacity(MAX_RETURN_DATA);
+        let mut program_id = MaybeUninit::<Address>::uninit();
+        // SAFETY: Both pointers are valid writable storage for the syscall's outputs.
+        let size = unsafe {
+            pinocchio::cpi::sol_get_return_data(
+                data.as_mut_ptr(),
+                MAX_RETURN_DATA as u64,
+                program_id.as_mut_ptr().cast(),
+            )
+        };
+        if size == 0 {
+            return None;
+        }
+
+        // SAFETY: A nonzero result initializes the program ID and the payload
+        // prefix, up to the capacity passed to the syscall.
+        // As Pinocchio's bump allocator does not reclaim memory, there is no need
+        // to shrink the allocation to fit here.
+        unsafe {
+            data.set_len(size.min(MAX_RETURN_DATA as u64) as usize);
+            Some((program_id.assume_init(), data))
+        }
+    }
+
+    #[cfg(not(any(target_os = "solana", target_arch = "bpf")))]
+    core::hint::black_box(None)
 }
 
 /// Invoke a cross-program instruction using Anchor v2 CPI handles.
@@ -37,7 +67,7 @@ where
 
 /// Like [`invoke`], but marks instruction-account indices that are intentional
 /// optional `None` program-id sentinels (parallel to
-/// [`crate::ToCpiAccountsWithCapacity::optional_account_sentinel_flags_with_capacity`]).
+/// [`crate::ToCpiAccounts::optional_account_sentinel_flags`]).
 pub fn invoke_with_optional_sentinels<'a, I>(
     instruction: &I,
     account_handles: &[CpiHandle<'a>],
@@ -331,7 +361,11 @@ fn resolve_instruction_account_bindings<'a>(
 ) -> Result<Vec<Option<usize>>, ProgramError> {
     let cols = account_handles.len() + 1;
     let rows = instruction_accounts.len() + 1;
-    let mut can_match = alloc::vec![false; rows * cols];
+    let count = rows
+        .checked_mul(cols)
+        .ok_or(ProgramError::InvalidArgument)?;
+    let mut can_match = Vec::new();
+    can_match.try_resize(count, false)?;
 
     for handle_index in 0..=account_handles.len() {
         can_match[(rows - 1) * cols + handle_index] = true;
@@ -438,14 +472,15 @@ fn signers<'seeds>(signer_seeds: &'seeds [&'seeds [&'seeds [u8]]]) -> Vec<Signer
         .collect()
 }
 
-fn cpi_accounts<'a>(account_handles: &[CpiHandle<'a>]) -> Vec<MaybeUninit<CpiAccount<'a>>> {
-    let mut accounts = Vec::with_capacity(account_handles.len());
-    // SAFETY: `MaybeUninit<CpiAccount>` does not require initialization.
-    unsafe { accounts.set_len(account_handles.len()) };
-
-    for (handle, slot) in account_handles.iter().zip(accounts.iter_mut()) {
-        CpiAccount::init_from_account_view(handle.account_view(), slot);
-    }
-
-    accounts
+pub(crate) fn cpi_accounts<'a>(
+    account_handles: &'a [CpiHandle<'a>],
+) -> Vec<MaybeUninit<CpiAccount<'a>>> {
+    account_handles
+        .iter()
+        .map(|handle| {
+            let mut account = MaybeUninit::uninit();
+            CpiAccount::init_from_account_view(handle.account_view(), &mut account);
+            account
+        })
+        .collect()
 }

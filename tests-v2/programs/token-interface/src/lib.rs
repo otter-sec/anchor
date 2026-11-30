@@ -51,7 +51,7 @@ pub mod token_interface_test {
         ctx: &mut Context<MintToInterfaceAccount>,
         amount: u64,
     ) -> Result<()> {
-        let cpi_ctx = CpiContext::<_, 3>::new(
+        let cpi_ctx = CpiContext::new(
             ctx.accounts.token_program.address(),
             MintTo {
                 mint: ctx.accounts.mint.cpi_handle_mut(),
@@ -196,7 +196,7 @@ pub struct InitInterfaceTokenAccountPda {
         payer = payer,
         seeds = [
             b"interface-token-account",
-            mint.account().address().as_ref(),
+            mint.address().as_ref(),
             authority.address().as_ref()
         ],
         bump,

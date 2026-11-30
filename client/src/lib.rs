@@ -45,7 +45,7 @@
 //!
 //! More examples can be found in [here].
 //!
-//! [here]: https://github.com/otter-sec/anchor/tree/v2.0.0-rc.3/client/example/src
+//! [here]: https://github.com/otter-sec/anchor/tree/v2.0.0-rc.4/client/example/src
 //!
 //! # Features
 //!
@@ -54,7 +54,7 @@
 //! The client is blocking by default. To enable asynchronous client, add `async` feature:
 //!
 //! ```toml
-//! anchor-client = { version = "2.0.0-rc.3 ", features = ["async"] }
+//! anchor-client = { version = "2.0.0-rc.4 ", features = ["async"] }
 //! ````
 //!
 //! ## `mock`
@@ -586,8 +586,12 @@ impl<C: Deref<Target = impl Signer> + Clone, S: AsSigner> RequestBuilder<'_, C, 
     /// ```
     #[must_use]
     pub fn accounts(mut self, accounts: impl ToAccountMetas) -> Self {
-        let mut metas = accounts.to_account_metas(None);
-        self.accounts.append(&mut metas);
+        let metas = accounts.to_account_metas(None);
+        if self.accounts.capacity() == 0 {
+            self.accounts = metas.into_vec();
+        } else {
+            self.accounts.extend(metas);
+        }
         self
     }
 
@@ -599,7 +603,7 @@ impl<C: Deref<Target = impl Signer> + Clone, S: AsSigner> RequestBuilder<'_, C, 
 
     #[must_use]
     pub fn args(mut self, args: impl InstructionData) -> Self {
-        self.instruction_data = Some(args.data());
+        self.instruction_data = Some(args.data().into());
         self
     }
 
@@ -814,12 +818,29 @@ mod tests {
         const DISCRIMINATOR: &'static [u8] = &[0; 8];
     }
     impl Event for MockEvent {
-        fn data(&self) -> Vec<u8> {
-            Vec::new()
+        fn try_write_data(&self, _output: &mut anchor_lang::Vec<u8>) -> anchor_lang::Result<()> {
+            Ok(())
         }
     }
 
     use super::*;
+
+    #[test]
+    fn request_appends_accounts_in_order() {
+        let payer = solana_keypair::Keypair::new();
+        let client = Client::new(Cluster::Localnet, &payer);
+        let program = client.program(Pubkey::new_unique()).unwrap();
+        let first = AccountMeta::new_readonly(Pubkey::new_unique(), false);
+        let remaining = AccountMeta::new(Pubkey::new_unique(), true);
+
+        let request = program
+            .request()
+            .accounts([first.clone()])
+            .accounts([remaining.clone()]);
+
+        assert_eq!(request.accounts, [first, remaining]);
+    }
+
     #[test]
     fn new_execution() {
         let mut logs: &[String] =

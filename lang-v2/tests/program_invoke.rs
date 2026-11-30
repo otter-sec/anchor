@@ -184,6 +184,25 @@ fn checked_invoke_uses_one_instruction_account_view() {
 }
 
 #[test]
+fn cpi_metadata_outlives_the_handle_value() {
+    let buffer = slab_account_view([1; 32], true, 9);
+    let view = unsafe { buffer.view() };
+    let mut account = unsafe { Account::<PodCounter>::load_mut(view) }.unwrap();
+
+    let readonly = {
+        let handle = account.cpi_handle();
+        InstructionAccount::readonly(handle.address())
+    };
+    assert_eq!(readonly.address, view.address());
+
+    let writable = {
+        let handle = account.cpi_handle_mut();
+        InstructionAccount::writable(handle.address())
+    };
+    assert_eq!(writable.address, view.address());
+}
+
+#[test]
 fn account_view_converts_to_cpi_handles() {
     let buffer = account_view([1; 32], true);
     let mut view = unsafe { buffer.view() };
@@ -207,6 +226,9 @@ fn cpi_handle_as_signer_overrides_transaction_view() {
     let handle = CpiHandle::readonly(&view);
     assert!(!handle.is_signer());
     assert!(handle.as_signer().is_signer());
+    let readonly_signer = handle.as_signer().into_readonly();
+    assert!(readonly_signer.is_signer());
+    assert!(!readonly_signer.is_writable());
 
     let mut_buffer = account_view([3; 32], true);
     let mut writable_view = unsafe { mut_buffer.view() };
@@ -218,6 +240,12 @@ fn cpi_handle_as_signer_overrides_transaction_view() {
     let erased: CpiHandle = mut_signer.into();
     assert!(erased.is_signer());
     assert!(erased.is_writable());
+    let readonly_signer = mut_signer.into_readonly();
+    assert!(readonly_signer.is_signer());
+    assert!(!readonly_signer.is_writable());
+    let readonly_signer = erased.into_readonly();
+    assert!(readonly_signer.is_signer());
+    assert!(!readonly_signer.is_writable());
     let signer_buffer = AccountBuffer::<{ MIN_ACCOUNT_BUF + 8 }>::new();
     signer_buffer.init([4; 32], [9; 32], 8, true, false, false);
     let signer_view = unsafe { signer_buffer.view() };
@@ -465,7 +493,7 @@ fn invoke_ix_rejects_readonly_handle_for_writable_meta() {
         data: vec![],
     };
 
-    let err = CpiContext::<_, 3>::new(&program, accounts)
+    let err = CpiContext::new(&program, accounts)
         .invoke_ix(ix)
         .unwrap_err();
 
@@ -482,7 +510,7 @@ fn invoke_ix_rejects_nonsigner_handle_for_signer_meta_without_seeds() {
     };
     let ix = signer_instruction(*view.address(), false);
 
-    let err = CpiContext::<_, 3>::new(&program, accounts)
+    let err = CpiContext::new(&program, accounts)
         .invoke_ix(ix)
         .unwrap_err();
 
@@ -499,7 +527,7 @@ fn invoke_ix_allows_signer_meta_without_tx_signer_when_seeds_are_supplied() {
     };
     let ix = signer_instruction(*view.address(), false);
 
-    CpiContext::<_, 3>::new_with_signer(&program, accounts, &[&[b"pda", &[7]]])
+    CpiContext::new_with_signer(&program, accounts, &[&[b"pda", &[7]]])
         .invoke_ix(ix)
         .unwrap();
 }
@@ -515,12 +543,9 @@ fn invoke_remaining_pda_as_signer_with_seeds() {
         account: typed_view.to_cpi_handle(),
     };
 
-    let mut remaining_accounts = anchor_lang::CpiHandleBuffer::<3>::new();
-    assert!(remaining_accounts
-        .try_push(CpiHandle::readonly(&remaining_view).as_signer())
-        .is_ok());
-    CpiContext::<_, 3>::new_with_signer(&program, accounts, &[&[b"pda", &[7]]])
-        .with_remaining_accounts(remaining_accounts)
+    let remaining_accounts = [CpiHandle::readonly(&remaining_view).as_signer()];
+    CpiContext::new_with_signer(&program, accounts, &[&[b"pda", &[7]]])
+        .with_remaining_accounts(remaining_accounts.as_slice())
         .invoke(&[])
         .unwrap();
 }
@@ -543,9 +568,7 @@ fn invoke_ix_accepts_optional_none_program_id_sentinel() {
         data: vec![],
     };
 
-    CpiContext::<_, 3>::new(&program, accounts)
-        .invoke_ix(ix)
-        .unwrap();
+    CpiContext::new(&program, accounts).invoke_ix(ix).unwrap();
 }
 
 #[test]
@@ -563,9 +586,7 @@ fn cpi_context_invoke_accepts_real_program_id_account_before_later_accounts() {
         third: third.to_cpi_handle(),
     };
 
-    CpiContext::<_, 3>::new(&program, accounts)
-        .invoke(&[])
-        .unwrap();
+    CpiContext::new(&program, accounts).invoke(&[]).unwrap();
 }
 
 #[test]
@@ -580,7 +601,7 @@ fn duplicate_readonly_cpi_handles_restore_exclusive_borrow() {
         third: acct.cpi_handle(),
     };
 
-    CpiContext::<_, 3>::new(&program, accounts)
+    CpiContext::new(&program, accounts)
         .invoke(&[1, 2, 3])
         .unwrap();
 
@@ -610,7 +631,7 @@ fn invoke_ix_rejects_writable_program_id_meta_without_handle() {
         data: vec![],
     };
 
-    let err = CpiContext::<_, 3>::new(&program, accounts)
+    let err = CpiContext::new(&program, accounts)
         .invoke_ix(ix)
         .unwrap_err();
 
@@ -642,7 +663,7 @@ fn cpi_context_invoke_rejects_live_borrow_for_writable_meta() {
         account: view.to_cpi_handle_mut(),
     };
 
-    let err = CpiContext::<_, 3>::new(&program, accounts)
+    let err = CpiContext::new(&program, accounts)
         .invoke(&[1, 2, 3])
         .unwrap_err();
 
@@ -659,7 +680,7 @@ fn cpi_context_invoke_accepts_mutable_slab_handle() {
         account: acct.cpi_handle_mut(),
     };
 
-    CpiContext::<_, 3>::new(&program, accounts)
+    CpiContext::new(&program, accounts)
         .invoke(&[1, 2, 3])
         .unwrap();
 }
@@ -674,7 +695,7 @@ fn cpi_context_invoke_accepts_readonly_slab_handle_from_mutable_wrapper() {
         account: acct.cpi_handle(),
     };
 
-    CpiContext::<_, 3>::new(&program, accounts)
+    CpiContext::new(&program, accounts)
         .invoke(&[1, 2, 3])
         .unwrap();
 }
@@ -696,7 +717,7 @@ fn invoke_ix_rejects_live_borrow_for_writable_meta() {
         data: vec![],
     };
 
-    let err = CpiContext::<_, 3>::new(&program, accounts)
+    let err = CpiContext::new(&program, accounts)
         .invoke_ix(ix)
         .unwrap_err();
 
@@ -719,9 +740,7 @@ fn invoke_ix_accepts_mutable_slab_handle() {
         data: vec![],
     };
 
-    CpiContext::<_, 3>::new(&program, accounts)
-        .invoke_ix(ix)
-        .unwrap();
+    CpiContext::new(&program, accounts).invoke_ix(ix).unwrap();
 }
 
 #[test]
@@ -740,9 +759,7 @@ fn invoke_ix_accepts_readonly_slab_handle_from_mutable_wrapper() {
         data: vec![],
     };
 
-    CpiContext::<_, 3>::new(&program, accounts)
-        .invoke_ix(ix)
-        .unwrap();
+    CpiContext::new(&program, accounts).invoke_ix(ix).unwrap();
 }
 
 #[test]
@@ -756,7 +773,7 @@ fn cpi_context_invoke_accepts_mutable_borsh_handle() {
         let accounts = WritableCpi {
             account: acct.cpi_handle_mut(),
         };
-        CpiContext::<_, 3>::new(&program, accounts)
+        CpiContext::new(&program, accounts)
             .invoke(&[1, 2, 3])
             .unwrap();
     }
@@ -783,9 +800,7 @@ fn invoke_ix_accepts_mutable_borsh_handle() {
             accounts: vec![AccountMeta::new(address, false)],
             data: vec![],
         };
-        CpiContext::<_, 3>::new(&program, accounts)
-            .invoke_ix(ix)
-            .unwrap();
+        CpiContext::new(&program, accounts).invoke_ix(ix).unwrap();
     }
 
     acct.reacquire_borrow_mut().unwrap();
