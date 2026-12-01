@@ -118,15 +118,11 @@ name = "realloc_payer_target_check"
 required-features = ["testing"]
 
 [[test]]
-name = "cursor_and_remaining_accounts"
+name = "remaining_accounts"
 required-features = ["testing"]
 
 [[test]]
 name = "miri_account_view_aliasing"
-required-features = ["testing"]
-
-[[test]]
-name = "miri_cursor_walk"
 required-features = ["testing"]
 
 [[test]]

@@ -1,9 +1,5 @@
 //! Mock serialized-input buffer matching the SBF loader's layout.
 //!
-//! Used by the cursor-walk Miri tests to exercise `AccountCursor::next`
-//! on a realistic `num_accounts + per-account records` layout without
-//! booting the SVM.
-//!
 //! Layout:
 //!   num_accounts: u64 (8 bytes, LE)
 //!   per-account record:
@@ -25,10 +21,7 @@ use {
 /// Serialized-input buffer simulating what the SBF loader writes.
 ///
 /// **Alignment matters.** The real SBF loader aligns the input buffer
-/// to 8 bytes (u64 alignment) because `RuntimeAccount` requires it
-/// (`cursor.rs:136` does `*account.borrow_state` through
-/// `*mut RuntimeAccount`, and Rust's `*mut T` dereference requires
-/// `T`'s alignment).
+/// to 8 bytes (u64 alignment) because `RuntimeAccount` requires it.
 ///
 /// `Vec<u8>` gives only u8 alignment. So we back with `Vec<u64>` and
 /// expose the bytes via raw pointer cast. `Vec<u64>` guarantees at
@@ -38,8 +31,7 @@ pub struct SbfInputBuffer {
     backing: Vec<u64>,
     // Logical byte length (may be less than backing.len() * 8).
     len: usize,
-    /// Byte offset where each account record starts. Useful for
-    /// cursor-walk tests that need to reason about positions.
+    /// Byte offset where each account record starts.
     pub record_offsets: Vec<usize>,
 }
 

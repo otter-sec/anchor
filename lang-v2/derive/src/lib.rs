@@ -6058,7 +6058,7 @@ fn process_handler(
                 if __ix_data_len >= 1 && *__ix_data_ptr == #byte {
                     let __ix_data: &[u8] =
                         ::core::slice::from_raw_parts(__ix_data_ptr.add(1), __ix_data_len - 1);
-                    return __handlers::#fn_name(__program_id, &mut __cursor, __ix_data, __num);
+                    return __handlers::#fn_name(__program_id, __accounts, __ix_data);
                 }
             }
         } else if discrim_bytes.len() == 8 {
@@ -6074,7 +6074,7 @@ fn process_handler(
                 {
                     let __ix_data: &[u8] =
                         ::core::slice::from_raw_parts(__ix_data_ptr.add(8), __ix_data_len - 8);
-                    return __handlers::#fn_name(__program_id, &mut __cursor, __ix_data, __num);
+                    return __handlers::#fn_name(__program_id, __accounts, __ix_data);
                 }
             }
         } else {
@@ -6094,7 +6094,7 @@ fn process_handler(
             {
                 let __ix_data: &[u8] =
                     ::core::slice::from_raw_parts(__ix_data_ptr.add(8), __ix_data_len - 8);
-                return __handlers::#fn_name(__program_id, &mut __cursor, __ix_data, __num);
+                return __handlers::#fn_name(__program_id, __accounts, __ix_data);
             }
         }
     };
@@ -6106,9 +6106,8 @@ fn process_handler(
             #handler_inline_attr
             pub fn #fn_name<'a>(
                 __program_id: &'a anchor_lang::Address,
-                __cursor: &'a mut anchor_lang::__private::AccountCursor,
+                __accounts: &'a [anchor_lang::AccountView],
                 __ix_data: &'a [u8],
-                __num_accounts: usize,
             ) -> u64 {
                 #[cfg(not(feature = "no-log-ix-name"))]
                 anchor_lang::msg!(#fn_name_log);
@@ -6118,9 +6117,8 @@ fn process_handler(
 
                 match anchor_lang::run_handler::<#accounts_path, #return_ty>(
                     __program_id,
-                    __cursor,
+                    __accounts,
                     __ix_data,
-                    __num_accounts,
                     |__ctx, __ix_args| {
                         __anchor_assert_no_ix_args(__ix_args);
                         #mod_name::#fn_name(__ctx)
@@ -6143,9 +6141,8 @@ fn process_handler(
             #handler_inline_attr
             pub fn #fn_name<'a>(
                 __program_id: &'a anchor_lang::Address,
-                __cursor: &'a mut anchor_lang::__private::AccountCursor,
+                __accounts: &'a [anchor_lang::AccountView],
                 __ix_data: &'a [u8],
-                __num_accounts: usize,
             ) -> u64 {
                 #[cfg(not(feature = "no-log-ix-name"))]
                 anchor_lang::msg!(#fn_name_log);
@@ -6165,9 +6162,8 @@ fn process_handler(
 
                 match anchor_lang::run_handler::<#accounts_path, #return_ty>(
                     __program_id,
-                    __cursor,
+                    __accounts,
                     __ix_data,
-                    __num_accounts,
                     |__ctx, __ix_args| {
                         let (#(#extra_arg_names,)*) =
                             <_ as __AnchorIxArgCoerce<'a>>::__coerce(__ix_args, __ix_data)?;
@@ -6660,13 +6656,11 @@ fn impl_program(
                 *(__ix_data_ptr as *const [u8; 8])
             );
             if __event_disc == anchor_lang::event::EVENT_IX_TAG {
-                if __num < 1 {
+                let Some(__event_authority) = __accounts.first() else {
                     return anchor_lang::Error::from(
                         anchor_lang::ErrorCode::AccountNotEnoughKeys,
                     ).into();
-                }
-                let mut __cursor = anchor_lang::__private::AccountCursor::new(__input, __lookup);
-                let __event_authority = __cursor.next();
+                };
                 if !__event_authority.is_signer() {
                     return anchor_lang::Error::from(
                         anchor_lang::ErrorCode::ConstraintSigner,
@@ -6857,13 +6851,7 @@ fn impl_program(
         #[cfg(not(feature = "no-entrypoint"))]
         anchor_lang::pinocchio::default_panic_handler!();
 
-        /// Matches Solana's transaction-wide account cap (u8 index space).
-        /// The lookup array holds `[AccountView; 256]` = ~2 KiB of frame
-        /// used for duplicate-account resolution during cursor walks.
-        const __ANCHOR_MAX_ACCOUNTS: usize = 256;
-
-        /// Core dispatch: program-id check, discriminator parse, account
-        /// cursor setup, handler dispatch. Exported as the `entrypoint`
+        /// Uses the SIMD-0449 account pointer table on Solana. Exported as the `entrypoint`
         /// symbol unless `no-entrypoint` is active. Custom entrypoints
         /// can call this directly via its Rust path.
         ///
@@ -6873,8 +6861,8 @@ fn impl_program(
         ///
         /// The `[r2 - 8 .. r2]` slot holds the `u64` ix_data length and the
         /// 32 bytes at `[r2 + len .. +32]` hold the program_id, per agave's
-        /// aligned serialization layout (see `solana-program-runtime
-        /// ::serialization::serialize_parameters_aligned`).
+        /// aligned serialization layout. The runtime appends the account
+        /// pointer table when SIMD-0449 is active.
         // Default path: export as the BPF loader's `entrypoint` symbol so
         // this IS the program entrypoint.
         //
@@ -6897,35 +6885,29 @@ fn impl_program(
             __input: *mut u8,
             __ix_data_ptr: *const u8,
         ) -> u64 {
-            let mut __lookup: [::core::mem::MaybeUninit<anchor_lang::AccountView>;
-                __ANCHOR_MAX_ACCOUNTS] =
-                [const { ::core::mem::MaybeUninit::uninit() }; __ANCHOR_MAX_ACCOUNTS];
-
-            __anchor_dispatch_internal(
+            anchor_lang::__private::dispatch_entrypoint(
                 __input,
                 __ix_data_ptr,
-                __lookup.as_mut_ptr() as *mut anchor_lang::AccountView,
+                |__program_id, __accounts, __ix_data| {
+                    __anchor_dispatch_internal(__program_id, __accounts, __ix_data)
+                },
             )
         }
 
-        #[inline(never)]
+        #[cfg_attr(target_os = "solana", inline(always))]
+        #[cfg_attr(not(target_os = "solana"), inline(never))]
         unsafe fn __anchor_dispatch_internal(
-            __input: *mut u8,
-            __ix_data_ptr: *const u8,
-            __lookup: *mut anchor_lang::AccountView,
+            __program_id: &anchor_lang::Address,
+            __accounts: &[anchor_lang::AccountView],
+            __ix_data: &[u8],
         ) -> u64 {
-            let __ix_data_len = *(__ix_data_ptr.sub(8) as *const u64) as usize;
-            let __program_id: &anchor_lang::Address =
-                &*(__ix_data_ptr.add(__ix_data_len) as *const anchor_lang::Address);
-
             if let Err(__e) = anchor_lang::check_program_id(__program_id, &crate::ID) {
                 return __e.into();
             }
 
-            let __num = *(__input as *const u64) as usize;
+            let __ix_data_len = __ix_data.len();
+            let __ix_data_ptr = __ix_data.as_ptr();
             #event_cpi_dispatch
-
-            let mut __cursor = anchor_lang::__private::AccountCursor::new(__input, __lookup);
 
             #(#dispatch_arms)*
             anchor_lang::Error::from(

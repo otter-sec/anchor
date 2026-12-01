@@ -11,7 +11,6 @@ pub mod accounts;
 pub mod context;
 mod context_cpi;
 pub mod cpi;
-mod cursor;
 mod dispatch;
 pub mod event;
 pub mod hash;
@@ -308,8 +307,7 @@ impl<T: Space, const N: usize> Space for [T; N] {
 pub mod __private {
     use {crate::CpiHandle, pinocchio::account::AccountView};
 
-    // Generated program entrypoints reference this from the program crate.
-    pub use crate::cursor::AccountCursor;
+    pub use crate::dispatch::dispatch_entrypoint;
 
     /// Used by `#[derive(InitSpace)]` on enums to pick the largest variant size.
     pub const fn max(a: usize, b: usize) -> usize {
