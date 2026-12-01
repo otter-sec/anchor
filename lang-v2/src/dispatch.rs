@@ -8,22 +8,16 @@ use {
 };
 
 /// Trait that `#[derive(Accounts)]` implements on account structs.
-///
-/// `try_accounts` receives a pre-walked `&[AccountView]` slice (from a
-/// single `walk_n(HEADER_SIZE)` in the dispatcher) rather than the raw
-/// cursor. This lets `Nested<Inner>` fields pass a sub-slice to
-/// `Inner::validate_accounts` without re-walking the cursor or fighting
-/// borrow-checker splits.
-///
-/// `HEADER_SIZE` is computed recursively at compile time: 1 per direct
-/// field, `+ <Inner as TryAccounts>::HEADER_SIZE` per `Nested<Inner>`.
 pub trait TryAccounts: Bumps + Sized {
+    /// Number of account views expected by the dispatcher, including nested groups.
+    #[doc(hidden)]
     const HEADER_SIZE: usize;
 
     /// Parsed instruction args carried alongside validated accounts.
     /// Accounts structs without `#[instruction(...)]` use `()`.
     type IxArgs<'ix>;
 
+    /// Validate the provided account views and apply their update constraints.
     fn try_accounts<'ix>(
         program_id: &Address,
         views: &[AccountView],
@@ -44,8 +38,10 @@ pub trait TryAccounts: Bumps + Sized {
         Self::try_accounts(program_id, views, ix_data)
     }
 
+    #[doc(hidden)]
     fn update_accounts(&mut self) -> Result<(), ProgramError>;
 
+    #[doc(hidden)]
     fn exit_accounts<'ix>(&mut self, ix_data: &'ix [u8]) -> Result<(), ProgramError>;
 }
 
