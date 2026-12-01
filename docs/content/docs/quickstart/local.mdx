@@ -314,12 +314,12 @@ cluster = "Devnet"
 wallet = "~/.config/solana/id.json"
 ```
 
-Now when you run `anchor deploy`, your program will be deployed to the devnet
-cluster. The `anchor test` command will also use the cluster specified in the
-`Anchor.toml` file.
+Now when you run `anchor program deploy`, your program will be deployed to the
+devnet cluster. The `anchor test` command will also use the cluster specified in
+the `Anchor.toml` file.
 
 ```shell
-anchor deploy
+anchor program deploy
 ```
 
 To deploy to mainnet, simply update the `Anchor.toml` file to specify the
@@ -346,10 +346,10 @@ To update a program, simply make changes to your program's code and run the
 anchor build
 ```
 
-Then run the `anchor deploy` command to redeploy the updated program.
+Then run the `anchor program deploy` command to redeploy the updated program.
 
 ```shell
-anchor deploy
+anchor program deploy
 ```
 
 </Step>

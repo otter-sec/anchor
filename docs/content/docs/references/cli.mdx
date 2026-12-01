@@ -152,9 +152,6 @@ Deploys all programs in the workspace to the configured cluster. Pass
 `-p <program-name>` to deploy one workspace program, or the path to a `.so`
 file.
 
-`anchor deploy` is deprecated since 0.32.0 and hidden from `anchor --help`;
-use `anchor program deploy` instead.
-
 On mainnet, a deploy without `--security-metadata` prints a warning and
 continues. A deploy counts as mainnet when the configured cluster is
 mainnet, or when the RPC host contains `mainnet`. `anchor program deploy
@@ -502,9 +499,6 @@ anchor program upgrade <program-id> --program-filepath <target/deploy/program.so
 Uses Solana's upgradeable BPF loader to upgrade the on chain program code.
 Without `--program-filepath`, the program is found in the workspace (use
 `-p <program-name>` to pick one).
-
-`anchor upgrade` is deprecated since 0.32.0 and hidden from `anchor --help`;
-use `anchor program upgrade` instead.
 
 ## Verify
 
