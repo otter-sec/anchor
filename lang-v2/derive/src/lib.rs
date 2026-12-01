@@ -6088,7 +6088,7 @@ fn process_handler(
             #handler_inline_attr
             pub fn #fn_name<'a>(
                 __program_id: &'a anchor_lang::Address,
-                __cursor: &'a mut anchor_lang::AccountCursor,
+                __cursor: &'a mut anchor_lang::__private::AccountCursor,
                 __ix_data: &'a [u8],
                 __num_accounts: usize,
             ) -> u64 {
@@ -6125,7 +6125,7 @@ fn process_handler(
             #handler_inline_attr
             pub fn #fn_name<'a>(
                 __program_id: &'a anchor_lang::Address,
-                __cursor: &'a mut anchor_lang::AccountCursor,
+                __cursor: &'a mut anchor_lang::__private::AccountCursor,
                 __ix_data: &'a [u8],
                 __num_accounts: usize,
             ) -> u64 {
@@ -6643,7 +6643,7 @@ fn impl_program(module: &ItemMod, config: &ProgramConfig) -> TokenStream2 {
                         anchor_lang::ErrorCode::AccountNotEnoughKeys,
                     ).into();
                 }
-                let mut __cursor = anchor_lang::AccountCursor::new(__input, __lookup);
+                let mut __cursor = anchor_lang::__private::AccountCursor::new(__input, __lookup);
                 let __event_authority = __cursor.next();
                 if !__event_authority.is_signer() {
                     return anchor_lang::Error::from(
@@ -6881,7 +6881,7 @@ fn impl_program(module: &ItemMod, config: &ProgramConfig) -> TokenStream2 {
             let __num = *(__input as *const u64) as usize;
             #event_cpi_dispatch
 
-            let mut __cursor = anchor_lang::AccountCursor::new(__input, __lookup);
+            let mut __cursor = anchor_lang::__private::AccountCursor::new(__input, __lookup);
 
             #(#dispatch_arms)*
             anchor_lang::Error::from(

@@ -21,7 +21,7 @@
 
 use anchor_lang::testing::{AccountRecord, SbfInputBuffer};
 
-use anchor_lang::cursor::AccountCursor;
+use anchor_lang::__private::AccountCursor;
 use core::mem::MaybeUninit;
 use pinocchio::account::AccountView;
 

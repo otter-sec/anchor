@@ -11,7 +11,7 @@ pub mod accounts;
 pub mod context;
 mod context_cpi;
 pub mod cpi;
-pub mod cursor;
+mod cursor;
 mod dispatch;
 pub mod event;
 pub mod hash;
@@ -19,7 +19,6 @@ pub mod hash;
 pub mod idl_build;
 mod idl_support;
 mod instruction;
-pub mod loader;
 pub mod pod;
 pub mod prelude;
 mod program;
@@ -218,12 +217,10 @@ pub use {
         find_and_verify_program_address, find_and_verify_program_address_skip_curve,
         find_program_address, verify_program_address,
     },
-    cursor::AccountCursor,
     dispatch::{run_handler, TryAccounts},
     event::{sol_log_data, Event},
     hash::sha256,
     instruction::{CpiInstruction, InstructionData},
-    loader::AccountLoader,
     pinocchio::{self, account::AccountView, address::Address},
     traits::*,
     wincode::{SchemaRead, SchemaWrite},
@@ -316,6 +313,9 @@ impl<T: Space, const N: usize> Space for [T; N] {
 #[doc(hidden)]
 pub mod __private {
     use {crate::CpiHandle, pinocchio::account::AccountView};
+
+    // Generated program entrypoints reference this from the program crate.
+    pub use crate::cursor::AccountCursor;
 
     /// Used by `#[derive(InitSpace)]` on enums to pick the largest variant size.
     pub const fn max(a: usize, b: usize) -> usize {

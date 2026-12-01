@@ -41,6 +41,7 @@ enum RemainingAccounts {
 }
 
 impl<'a, T: Bumps> Context<'a, T> {
+    #[doc(hidden)]
     #[inline(always)]
     pub fn new(
         program_id: &'a Address,

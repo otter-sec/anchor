@@ -16,6 +16,8 @@ The minor version will be incremented upon a breaking change and the patch versi
 
 ### Breaking
 
+- Anchor v2 removes `AccountLoader` and moves `AccountCursor` to the hidden macro support namespace.
+
 ## [2.0.0-rc.4] - 2026-11-14
 
 ### Features

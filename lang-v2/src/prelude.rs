@@ -51,8 +51,6 @@ pub use crate::{
     AccountClose,
     // Constraints
     AccountConstraint,
-    // Loader & dispatch
-    AccountLoader,
     // Client
     AccountMeta as AnchorAccountMeta,
     // Derive macros

@@ -2,7 +2,6 @@ use {
     crate::{
         context::{Bumps, Context},
         cursor::AccountCursor,
-        loader::AccountLoader,
     },
     pinocchio::{account::AccountView, address::Address},
     solana_program_error::ProgramError,
@@ -11,7 +10,7 @@ use {
 /// Trait that `#[derive(Accounts)]` implements on account structs.
 ///
 /// `try_accounts` receives a pre-walked `&[AccountView]` slice (from a
-/// single `walk_n(HEADER_SIZE)` in [`run_handler`]) rather than the raw
+/// single `walk_n(HEADER_SIZE)` in the dispatcher) rather than the raw
 /// cursor. This lets `Nested<Inner>` fields pass a sub-slice to
 /// `Inner::validate_accounts` without re-walking the cursor or fighting
 /// borrow-checker splits.
@@ -56,6 +55,7 @@ pub trait TryAccounts: Bumps + Sized {
 /// passes the views slice to `T::validate_accounts` for per-field loading and
 /// constraint checking. The residual cursor (past the declared accounts) is
 /// handed to `Context` for lazy `remaining_accounts()` access.
+#[doc(hidden)]
 #[inline(always)]
 pub fn run_handler<'a, T: TryAccounts, R>(
     program_id: &'a Address,
@@ -67,11 +67,9 @@ pub fn run_handler<'a, T: TryAccounts, R>(
     if num_accounts < T::HEADER_SIZE {
         return Err(crate::ErrorCode::AccountNotEnoughKeys.into());
     }
-    let (ctx_accounts, bumps, ix_args) = {
-        let mut loader = AccountLoader::new(cursor);
-        let views = loader.walk_n(T::HEADER_SIZE);
-        T::validate_accounts(program_id, views, ix_data)?
-    };
+    // SAFETY: the dispatcher's account count check covers the declared prefix.
+    let views = unsafe { cursor.walk_n(T::HEADER_SIZE) };
+    let (ctx_accounts, bumps, ix_args) = T::validate_accounts(program_id, views, ix_data)?;
     const _: () = assert!(pinocchio::MAX_TX_ACCOUNTS <= u8::MAX as usize);
     let remaining_num = (num_accounts - T::HEADER_SIZE) as u8;
     let mut ctx = Context::new(program_id, ctx_accounts, bumps, cursor, remaining_num);
