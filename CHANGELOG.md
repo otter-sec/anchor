@@ -20,6 +20,7 @@ The minor version will be incremented upon a breaking change and the patch versi
 
 - Anchor v2 removes `AccountLoader` and moves `AccountCursor` to the hidden macro support namespace.
 - Anchor v2 moves `IdlAccountType` out of the root and prelude into the hidden `idl_build` module.
+- `declare_program!` makes its generated `__program` handler stubs private.
 
 ## [2.0.0-rc.4] - 2026-11-14
 

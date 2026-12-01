@@ -3170,7 +3170,7 @@ fn gen_declared_program(
     }
 
     let interface_module = syn::parse2(quote! {
-        pub mod __program {
+        mod __program {
             use super::*;
             #(#handlers)*
         }
