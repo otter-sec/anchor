@@ -16,6 +16,8 @@ The minor version will be incremented upon a breaking change and the patch versi
 
 ### Breaking
 
+- spl-v2: Build without `std` on upstream BPF. Use `spl-token-2022-interface` 3 and `spl-token-metadata-interface` 1, use `token::AuthorityType` instead of `token::spl_token::instruction::AuthorityType`, and remove the `token::spl_token` and `token_2022_extensions::spl_pod` re-exports ([#5290](https://github.com/otter-sec/anchor/pull/5290)).
+
 ## [2.0.0-rc.4] - 2026-11-14
 
 ### Features
