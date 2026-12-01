@@ -2116,7 +2116,9 @@ fn new(
 
                 let cluster = cfg.provider.cluster.clone();
                 let programs = cfg.programs.entry(cluster).or_default();
-                if programs.contains_key(&name) {
+                // Key by the lib name, as `init` does, so lookups find it.
+                let lib_name = name.to_snake_case();
+                if programs.contains_key(&lib_name) {
                     if !force {
                         return Err(anyhow!("Program already exists"));
                     }
@@ -2128,7 +2130,7 @@ fn new(
                 template::create_program(&name, template, None, anchor_version)?;
 
                 programs.insert(
-                    name.clone(),
+                    lib_name,
                     ProgramDeployment {
                         address: template::get_or_create_program_id(&name, target_dir()?),
                         path: None,
