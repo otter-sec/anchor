@@ -12,6 +12,8 @@ The minor version will be incremented upon a breaking change and the patch versi
 
 ### Features
 
+- spl-v2: Add `token_2022_extensions::permissioned_burn` with `permissioned_burn_initialize`, `permissioned_burn` and `permissioned_burn_checked` CPI helpers.
+
 ### Fixes
 
 ### Breaking
