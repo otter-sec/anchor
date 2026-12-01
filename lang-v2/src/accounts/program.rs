@@ -88,7 +88,7 @@ impl<T: Id> crate::ToCpiHandleMut for Program<T> {
 }
 
 #[doc(hidden)]
-impl<T: Id> crate::IdlAccountType for Program<T> {
+impl<T: Id> crate::idl_build::IdlAccountType for Program<T> {
     // `Id::IDL_ADDRESS` defaults to `""`; convert empty → None so unknown
     // program markers elide the `address` field instead of emitting a bogus
     // blank string.

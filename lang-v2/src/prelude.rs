@@ -93,13 +93,12 @@ pub use crate::{
     ToCpiHandleMut,
     TryAccounts,
 };
-pub use crate::{emit_cpi, event_cpi};
 #[cfg(feature = "compat")]
 pub use crate::{err, error, pubkey};
 // Re-export pinocchio sysvar types and trait for use with Sysvar<T>
 pub use pinocchio::sysvars::Sysvar as PinocchioSysvar;
 pub use {
-    crate::{IdlAccountType, IdlType},
+    crate::{emit_cpi, event_cpi, IdlType},
     pinocchio::{
         account::AccountView,
         address::Address,

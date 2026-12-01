@@ -929,7 +929,7 @@ fn cfg_field_dep_walkers(fields: &syn::Fields) -> Vec<TokenStream2> {
             let cfg_attrs = cfg_attrs(&field.attrs);
             quote! {
                 #(#cfg_attrs)*
-                <#ty as anchor_lang::IdlAccountType>::__register_idl_deps(accounts, types);
+                <#ty as anchor_lang::idl_build::IdlAccountType>::__register_idl_deps(accounts, types);
             }
         })
         .collect()
@@ -1456,7 +1456,7 @@ fn impl_accounts(input: &DeriveInput) -> TokenStream2 {
             } else {
                 f.idl_field_ty.as_ref().map(|ty| {
                     quote! {
-                        <#ty as anchor_lang::IdlAccountType>::__register_idl_deps(accounts, types);
+                        <#ty as anchor_lang::idl_build::IdlAccountType>::__register_idl_deps(accounts, types);
                     }
                 })
             }
@@ -2186,7 +2186,7 @@ fn impl_accounts(input: &DeriveInput) -> TokenStream2 {
             #idl_accounts_fn
 
             /// **Opaque / unstable.** Walks each account field's
-            /// [`IdlAccountType::__register_idl_deps`] so nested
+            /// [`anchor_lang::idl_build::IdlAccountType::__register_idl_deps`] so nested
             /// user-defined types (plain `#[derive(IdlType)]` structs,
             /// `#[account]` data types, `#[event]` payload types, etc.)
             /// transitively register into the IDL's program-level
@@ -2494,7 +2494,7 @@ pub fn account(attr: TokenStream, item: TokenStream) -> TokenStream {
             not(any(target_os = "solana", target_arch = "bpf"))
         ))]
         #[doc(hidden)]
-        impl anchor_lang::IdlAccountType for #name {
+        impl anchor_lang::idl_build::IdlAccountType for #name {
             const __IDL_ACCOUNT_ENTRY: Option<&'static str> = #idl_account_entry;
             const __IDL_NAME: Option<&'static str> = Some(#name_str);
             #idl_account_entry_fn
@@ -2505,10 +2505,10 @@ pub fn account(attr: TokenStream, item: TokenStream) -> TokenStream {
                 accounts: &mut ::anchor_lang::IdlEntries,
                 types: &mut ::anchor_lang::IdlEntries,
             ) {
-                if let Some(a) = <Self as anchor_lang::IdlAccountType>::__idl_account_entry() {
+                if let Some(a) = <Self as anchor_lang::idl_build::IdlAccountType>::__idl_account_entry() {
                     accounts.push(a);
                 }
-                if let Some(t) = <Self as anchor_lang::IdlAccountType>::__idl_type_def() {
+                if let Some(t) = <Self as anchor_lang::idl_build::IdlAccountType>::__idl_type_def() {
                     types.push(t);
                 }
                 #(#idl_field_dep_walkers)*
@@ -2703,7 +2703,7 @@ pub fn derive_idl_type(input: TokenStream) -> TokenStream {
             not(any(target_os = "solana", target_arch = "bpf"))
         ))]
         #[doc(hidden)]
-        impl #impl_generics anchor_lang::IdlAccountType for #name #ty_generics #idl_where_clause {
+        impl #impl_generics anchor_lang::idl_build::IdlAccountType for #name #ty_generics #idl_where_clause {
             const __IDL_NAME: Option<&'static str> = Some(#name_str);
             const __IDL_GENERICS: usize = #idl_generics_len;
             fn __idl_type_def() -> Option<&'static str> {
@@ -2713,7 +2713,7 @@ pub fn derive_idl_type(input: TokenStream) -> TokenStream {
                 accounts: &mut ::anchor_lang::IdlEntries,
                 types: &mut ::anchor_lang::IdlEntries,
             ) {
-                if let Some(t) = <Self as anchor_lang::IdlAccountType>::__idl_type_def() {
+                if let Some(t) = <Self as anchor_lang::idl_build::IdlAccountType>::__idl_type_def() {
                     types.push(t);
                 }
                 #(#field_dep_walkers)*
@@ -4850,7 +4850,7 @@ fn gen_declare_program_type_generics(
             "type" => {
                 impl_params.push(quote! { #ident });
                 ty_params.push(quote! { #ident });
-                idl_bounds.push(quote! { #ident: anchor_lang::IdlAccountType });
+                idl_bounds.push(quote! { #ident: anchor_lang::idl_build::IdlAccountType });
                 pod_bounds.push(quote! {
                     #ident: anchor_lang::bytemuck::Pod + anchor_lang::bytemuck::Zeroable
                 });
@@ -4915,7 +4915,7 @@ fn gen_declare_program_idl_account_type_impl(
     let where_clause = &generics.idl_where_clause;
     quote! {
         #[doc(hidden)]
-        impl #impl_generics anchor_lang::IdlAccountType for #ident #ty_generics #where_clause {
+        impl #impl_generics anchor_lang::idl_build::IdlAccountType for #ident #ty_generics #where_clause {
             const __IDL_ACCOUNT_ENTRY: Option<&'static str> = #account_entry;
             const __IDL_TYPE_DEF: Option<&'static str> = Some(#type_def);
 
@@ -4923,14 +4923,14 @@ fn gen_declare_program_idl_account_type_impl(
                 accounts: &mut anchor_lang::IdlEntries,
                 types: &mut anchor_lang::IdlEntries,
             ) {
-                if let Some(a) = <Self as anchor_lang::IdlAccountType>::__IDL_ACCOUNT_ENTRY {
+                if let Some(a) = <Self as anchor_lang::idl_build::IdlAccountType>::__IDL_ACCOUNT_ENTRY {
                     accounts.push(a);
                 }
-                if let Some(t) = <Self as anchor_lang::IdlAccountType>::__IDL_TYPE_DEF {
+                if let Some(t) = <Self as anchor_lang::idl_build::IdlAccountType>::__IDL_TYPE_DEF {
                     types.push(t);
                 }
                 #(
-                    <#field_tys as anchor_lang::IdlAccountType>::__register_idl_deps(accounts, types);
+                    <#field_tys as anchor_lang::idl_build::IdlAccountType>::__register_idl_deps(accounts, types);
                 )*
             }
         }
@@ -6603,7 +6603,7 @@ fn impl_program(module: &ItemMod, config: &ProgramConfig) -> TokenStream2 {
             let arg_types = &codegen.arg_types;
             let return_register = codegen.return_type.as_ref().map(|return_type| {
                 quote! {
-                    <#return_type as anchor_lang::IdlAccountType>::__register_idl_deps(
+                    <#return_type as anchor_lang::idl_build::IdlAccountType>::__register_idl_deps(
                         &mut accounts_entries,
                         &mut types_entries,
                     );
@@ -6613,7 +6613,7 @@ fn impl_program(module: &ItemMod, config: &ProgramConfig) -> TokenStream2 {
                 #(#cfg_attrs)*
                 {
                     #(
-                        <#arg_types as anchor_lang::IdlAccountType>::__register_idl_deps(
+                        <#arg_types as anchor_lang::idl_build::IdlAccountType>::__register_idl_deps(
                             &mut accounts_entries,
                             &mut types_entries,
                         );
@@ -7139,7 +7139,7 @@ pub fn event(attr: TokenStream, item: TokenStream) -> TokenStream {
             // referenced from an event payload would push into it.
             let mut __accounts = anchor_lang::IdlEntries::new();
             let mut __types = anchor_lang::IdlEntries::new();
-            <#name as anchor_lang::IdlAccountType>::__register_idl_deps(
+            <#name as anchor_lang::idl_build::IdlAccountType>::__register_idl_deps(
                 &mut __accounts,
                 &mut __types,
             );
@@ -7169,7 +7169,7 @@ pub fn event(attr: TokenStream, item: TokenStream) -> TokenStream {
             not(any(target_os = "solana", target_arch = "bpf"))
         ))]
         #[doc(hidden)]
-        impl anchor_lang::IdlAccountType for #name {
+        impl anchor_lang::idl_build::IdlAccountType for #name {
             const __IDL_NAME: Option<&'static str> = Some(#event_name);
             fn __idl_type_def() -> Option<&'static str> {
                 #event_type_def
@@ -7178,7 +7178,7 @@ pub fn event(attr: TokenStream, item: TokenStream) -> TokenStream {
                 accounts: &mut ::anchor_lang::IdlEntries,
                 types: &mut ::anchor_lang::IdlEntries,
             ) {
-                if let Some(t) = <Self as anchor_lang::IdlAccountType>::__idl_type_def() {
+                if let Some(t) = <Self as anchor_lang::idl_build::IdlAccountType>::__idl_type_def() {
                     types.push(t);
                 }
                 #(#idl_field_dep_walkers)*
@@ -8645,8 +8645,8 @@ mod tests {
         );
         assert!(
             !generated.contains(
-                "< anchor_lang :: Nested < Inner > as anchor_lang :: IdlAccountType > :: \
-                 __register_idl_deps"
+                "< anchor_lang :: Nested < Inner > as anchor_lang :: idl_build :: IdlAccountType \
+                 > :: __register_idl_deps"
             ),
             "nested accounts should not require an IdlAccountType impl on Inner via Nested: \
              {generated}"

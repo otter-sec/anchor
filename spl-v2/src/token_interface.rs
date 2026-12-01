@@ -199,10 +199,10 @@ impl anchor_lang::Space for Interface<crate::Mint> {
 // ---------------------------------------------------------------------------
 
 #[doc(hidden)]
-impl anchor_lang::IdlAccountType for Interface<crate::TokenAccount> {}
+impl anchor_lang::idl_build::IdlAccountType for Interface<crate::TokenAccount> {}
 
 #[doc(hidden)]
-impl anchor_lang::IdlAccountType for Interface<crate::Mint> {}
+impl anchor_lang::idl_build::IdlAccountType for Interface<crate::Mint> {}
 
 // ---------------------------------------------------------------------------
 // SlabInit — Interface<TokenAccount>

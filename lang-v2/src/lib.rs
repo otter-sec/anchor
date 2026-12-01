@@ -196,12 +196,6 @@ pub use anchor_derive_accounts::IdlType;
 pub use anchor_derive_accounts::{emit_cpi, event_cpi};
 #[doc(hidden)]
 pub use cpi::create_account_with_signers;
-/// **Opaque / unstable.** Re-exported so derive-emitted code in user
-/// crates can name the trait. Do not implement this trait by hand or call
-/// its associated items — they are implementation details of the IDL
-/// build pipeline and will change without notice. See [`idl_build`] for
-/// the trait definition.
-pub use idl_build::IdlAccountType;
 pub use {
     accounts::{AccountInitialize, SlabInit},
     anchor_derive_accounts::{

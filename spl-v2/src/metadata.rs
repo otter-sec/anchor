@@ -11,8 +11,8 @@ pub use mpl_token_metadata;
 
 use {
     anchor_lang::{
-        require, AccountDeserialize, AnchorAccount, CpiContext, CpiHandle, CpiHandleMut, Id,
-        IdlAccountType, Result, ToCpiAccounts,
+        idl_build::IdlAccountType, require, AccountDeserialize, AnchorAccount, CpiContext,
+        CpiHandle, CpiHandleMut, Id, Result, ToCpiAccounts,
     },
     borsh::BorshDeserialize,
     core::ops::Deref,

@@ -1111,9 +1111,9 @@ where
 }
 
 #[doc(hidden)]
-impl<H, T> crate::IdlAccountType for Slab<H, T>
+impl<H, T> crate::idl_build::IdlAccountType for Slab<H, T>
 where
-    H: Pod + Zeroable + SlabSchema + crate::IdlAccountType,
+    H: Pod + Zeroable + SlabSchema + crate::idl_build::IdlAccountType,
 {
     // IDL currently exposes only the header shape. The dynamic tail cannot be
     // represented faithfully in the existing spec because `Slab` stores

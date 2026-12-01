@@ -19,7 +19,7 @@ pub struct SpyAccount {
 }
 
 // SpyAccount wraps an untyped account view and contributes no IDL data type.
-impl IdlAccountType for SpyAccount {}
+impl anchor_lang::idl_build::IdlAccountType for SpyAccount {}
 
 impl Deref for SpyAccount {
     type Target = AccountView;
