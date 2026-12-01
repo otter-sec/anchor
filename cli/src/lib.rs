@@ -7072,6 +7072,24 @@ fn keys_list(cfg_override: &ConfigOverride) -> Result<()> {
     })?
 }
 
+/// Points the `Anchor.toml` entry for `lib_name` at `program_id`. Entries are matched by
+/// their snake_case name, since `anchor new` used to write them as typed (`my-prog`).
+/// Returns the entry's name if it was out of date.
+fn update_program_entry(
+    programs: &mut BTreeMap<String, ProgramDeployment>,
+    lib_name: &str,
+    program_id: &str,
+) -> Option<String> {
+    let (name, deployment) = programs
+        .iter_mut()
+        .find(|(name, _)| name.to_snake_case() == lib_name)?;
+    if deployment.address.to_string() == program_id {
+        return None;
+    }
+    deployment.address = Pubkey::try_from(program_id).unwrap();
+    Some(name.clone())
+}
+
 /// Sync program `declare_id!` pubkeys with the pubkey from `target/deploy/<KEYPAIR>.json`.
 fn keys_sync(cfg_override: &ConfigOverride, program_name: Option<String>) -> Result<()> {
     with_workspace(cfg_override, |cfg| -> Result<()> {
@@ -7119,31 +7137,22 @@ fn keys_sync(cfg_override: &ConfigOverride, program_name: Option<String>) -> Res
             }
 
             // Handle declaration in Anchor.toml
-            'outer: for (cluster, programs) in &mut cfg.programs {
+            for (cluster, programs) in &mut cfg.programs {
                 // Only change if the configured cluster matches the program's cluster
                 if cluster != &cfg_cluster {
                     continue;
                 }
 
-                for (name, deployment) in programs {
-                    // Skip other programs
-                    if name != &program.lib_name {
-                        continue;
-                    }
-
-                    if deployment.address.to_string() != actual_program_id {
-                        println!(
-                            "Found incorrect program id declaration in Anchor.toml for the \
-                             program `{name}`"
-                        );
-
-                        // Update the program id
-                        deployment.address = Pubkey::try_from(actual_program_id.as_str()).unwrap();
-                        fs::write(cfg.path(), cfg.to_string())?;
-
-                        println!("Updated to {actual_program_id}\n");
-                        break 'outer;
-                    }
+                if let Some(name) =
+                    update_program_entry(programs, &program.lib_name, &actual_program_id)
+                {
+                    println!(
+                        "Found incorrect program id declaration in Anchor.toml for the \
+                         program `{name}`"
+                    );
+                    fs::write(cfg.path(), cfg.to_string())?;
+                    println!("Updated to {actual_program_id}\n");
+                    break;
                 }
             }
         }
@@ -7879,6 +7888,33 @@ mod tests {
         let idl = minimal_test_idl();
         let err = deserialize_idl_type_to_json(&idl_type, &mut data, &idl).unwrap_err();
         assert!(err.to_string().contains("Generic array length"));
+    }
+
+    #[test]
+    fn test_update_program_entry_matches_dashed_entry() {
+        let old = Pubkey::new_unique();
+        let new = Pubkey::new_unique();
+        let mut programs = BTreeMap::from([(
+            "my-prog".to_string(),
+            ProgramDeployment {
+                address: old,
+                path: None,
+                idl: None,
+            },
+        )]);
+        assert_eq!(
+            update_program_entry(&mut programs, "my_prog", &new.to_string()),
+            Some("my-prog".to_string())
+        );
+        assert_eq!(programs["my-prog"].address, new);
+        assert_eq!(
+            update_program_entry(&mut programs, "my_prog", &new.to_string()),
+            None
+        );
+        assert_eq!(
+            update_program_entry(&mut programs, "other", &old.to_string()),
+            None
+        );
     }
 
     #[test]
