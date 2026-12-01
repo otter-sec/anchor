@@ -309,7 +309,7 @@ fn extra_accounts_are_available_as_trailing_remaining_region() {
 }
 
 #[test]
-fn repeated_remaining_calls_return_cached_accounts() {
+fn repeated_remaining_calls_return_the_same_accounts() {
     let (mut svm, payer) = setup();
     let counter = initialize(&mut svm, &payer);
 
@@ -346,7 +346,7 @@ fn valid_instruction_with_no_remaining_returns_empty_vec() {
 }
 
 #[test]
-fn declared_validation_happens_before_remaining_walk() {
+fn invalid_declared_account_fails_with_trailing_accounts() {
     let (mut svm, payer) = setup();
     let wrong_owner = payer.pubkey();
     let data = dispatch_remaining::instruction::ReadRemainingOnce { expected_count: 2 }.data();

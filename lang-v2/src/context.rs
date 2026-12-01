@@ -1,5 +1,5 @@
 use {
-    crate::{cursor::AccountCursor, CpiHandle, Vec},
+    crate::{CpiHandle, Vec},
     pinocchio::{account::AccountView, address::Address},
     solana_program_error::ProgramError,
 };
@@ -19,25 +19,7 @@ pub struct Context<'a, T: Bumps> {
     /// pass them in as arguments.
     pub bumps: T::Bumps,
 
-    /// Holds either a cursor into the serialized input buffer, pointing to the
-    /// *start* of the remaining-accounts region (after `try_accounts`
-    /// has consumed exactly `T::HEADER_SIZE` declared accounts). Used
-    /// by [`Self::remaining_accounts`] for on-demand walking.
-    /// After `remaining_accounts` is called this holds the range cached in the
-    /// cursor's dispatcher-owned lookup storage.
-    remaining_accounts: RemainingAccounts,
-
-    /// Cursor for the serialized instruction account region.
-    cursor: &'a mut AccountCursor,
-}
-
-enum RemainingAccounts {
-    Unparsed {
-        /// Number of accounts remaining after the initially declared region
-        remaining: u8,
-    },
-    /// Cached range of views in the cursor's lookup storage.
-    Cached { start: u8, len: u8 },
+    remaining_accounts: &'a [AccountView],
 }
 
 impl<'a, T: Bumps> Context<'a, T> {
@@ -47,17 +29,13 @@ impl<'a, T: Bumps> Context<'a, T> {
         program_id: &'a Address,
         accounts: T,
         bumps: T::Bumps,
-        cursor: &'a mut AccountCursor,
-        remaining_num: u8,
+        remaining_accounts: &'a [AccountView],
     ) -> Self {
         Self {
             program_id,
             accounts,
             bumps,
-            remaining_accounts: RemainingAccounts::Unparsed {
-                remaining: remaining_num,
-            },
-            cursor,
+            remaining_accounts,
         }
     }
 
@@ -72,20 +50,7 @@ impl<'a, T: Bumps> Context<'a, T> {
     /// mutable borrow of `Context`, so callers can inspect trailing accounts
     /// and then update their declared accounts in the same handler.
     pub fn remaining_accounts(&mut self) -> &'a [AccountView] {
-        if let RemainingAccounts::Unparsed { .. } = self.remaining_accounts {
-            let (start, len) = self.walk_remaining();
-            self.remaining_accounts = RemainingAccounts::Cached { start, len };
-        }
-
-        match &self.remaining_accounts {
-            RemainingAccounts::Cached { start, len } => {
-                // SAFETY: the dispatcher-owned lookup storage remains valid
-                // for the duration of this instruction and all entries in the
-                // range were populated by `walk_remaining`.
-                unsafe { self.cursor.views(*start, *len) }
-            }
-            RemainingAccounts::Unparsed { .. } => unreachable!(),
-        }
+        self.remaining_accounts
     }
 
     /// Build CPI handles for all remaining accounts while preserving each
@@ -109,20 +74,6 @@ impl<'a, T: Bumps> Context<'a, T> {
                 .map_err(|_| ProgramError::InvalidArgument)?;
         }
         Ok(handles)
-    }
-
-    fn walk_remaining(&mut self) -> (u8, u8) {
-        let remaining = match self.remaining_accounts {
-            RemainingAccounts::Unparsed { remaining } => remaining,
-            RemainingAccounts::Cached { .. } => unreachable!(),
-        };
-        let start = self.cursor.consumed();
-        for _ in 0..remaining {
-            // SAFETY: cursor is positioned at the start of the remaining
-            // region and `remaining` is the exact number of accounts to walk.
-            unsafe { self.cursor.next() };
-        }
-        (start, remaining)
     }
 }
 
