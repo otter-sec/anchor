@@ -63,7 +63,7 @@ pub fn setup(program_dir: &str, program_so: &str, address: &str) -> (LiteSVM, Ke
     );
 
     let id = program_id(address);
-    let mut svm = LiteSVM::new();
+    let mut svm = tests_v2::svm();
     svm.add_program_from_file(id, deploy_dir.join(program_so))
         .expect("load extension fixture program");
     svm.add_program_from_file(token_2022_program_id(), token_2022_mainnet_so_path())

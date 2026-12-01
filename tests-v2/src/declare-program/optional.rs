@@ -40,7 +40,7 @@ fn setup() -> (LiteSVM, Keypair) {
         deploy_str,
     );
 
-    let mut svm = LiteSVM::new();
+    let mut svm = tests_v2::svm();
     svm.add_program_from_file(optional_callee_id(), &deploy_dir.join("optional_callee.so"))
         .expect("failed to load optional_callee program");
     svm.add_program_from_file(caller_id(), &deploy_dir.join("declare_program_optional.so"))
