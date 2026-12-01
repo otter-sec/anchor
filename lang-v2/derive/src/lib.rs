@@ -2044,6 +2044,7 @@ fn impl_accounts(input: &DeriveInput) -> TokenStream2 {
             (quote! {}, quote! {})
         };
         quote! {
+            #[doc(hidden)]
             pub mod #cpi_mod_name {
                 use super::*;
                 #[doc(hidden)]
@@ -2079,6 +2080,7 @@ fn impl_accounts(input: &DeriveInput) -> TokenStream2 {
     };
 
     quote! {
+        #[doc(hidden)]
         pub mod #client_mod_name {
             use super::*;
             pub struct #name {
@@ -2843,7 +2845,7 @@ pub fn program(attr: TokenStream, item: TokenStream) -> TokenStream {
         Err(err) => return TokenStream::from(err.to_compile_error()),
     };
     let module = parse_macro_input!(item as ItemMod);
-    TokenStream::from(impl_program(&module, &config))
+    TokenStream::from(impl_program(&module, &config, &[]))
 }
 
 #[proc_macro]
@@ -3047,6 +3049,7 @@ fn gen_declared_program(
     let mut account_groups = std::collections::BTreeMap::<String, Vec<DeclareAccountField>>::new();
     let mut account_group_variants =
         std::collections::BTreeMap::<String, Vec<DeclareAccountGroupVariant>>::new();
+    let mut instruction_account_groups = std::collections::BTreeSet::new();
     let mut handlers = Vec::new();
     for ix in instructions {
         let ix_name = json_str(ix, "name", name.span())?;
@@ -3070,6 +3073,7 @@ fn gen_declared_program(
             name.span(),
         )?;
         let accounts_ident = Ident::new(&generated_accounts_name, name.span());
+        instruction_account_groups.insert(generated_accounts_name);
 
         let discrim = ix
             .get("discriminator")
@@ -3149,8 +3153,12 @@ fn gen_declared_program(
     }
 
     let mut account_structs = Vec::new();
+    let mut nested_account_groups = Vec::new();
     for (group_name, fields) in account_groups {
         let group_ident = Ident::new(&group_name, name.span());
+        if !instruction_account_groups.contains(&group_name) {
+            nested_account_groups.push(group_ident.clone());
+        }
         let field_tokens = fields.into_iter().map(|field| field.to_tokens());
         account_structs.push(quote! {
             #[derive(anchor_lang::Accounts)]
@@ -3161,6 +3169,20 @@ fn gen_declared_program(
         });
     }
 
+    let interface_module = syn::parse2(quote! {
+        pub mod __program {
+            use super::*;
+            #(#handlers)*
+        }
+    })?;
+    let interface = impl_program(
+        &interface_module,
+        &ProgramConfig {
+            mode: ProgramMode::Interface,
+            program_id: syn::parse_quote!(ID),
+        },
+        &nested_account_groups,
+    );
     let marker_name = Ident::new(&to_type_name(&name.to_string()), name.span());
     Ok(quote! {
         pub mod #name {
@@ -3195,11 +3217,7 @@ fn gen_declared_program(
             #errors
             #(#account_structs)*
 
-            #[anchor_lang::program(interface, program_id = ID)]
-            pub mod __program {
-                use super::*;
-                #(#handlers)*
-            }
+            #interface
         }
     })
 }
@@ -6448,7 +6466,11 @@ fn process_handler(
     }
 }
 
-fn impl_program(module: &ItemMod, config: &ProgramConfig) -> TokenStream2 {
+fn impl_program(
+    module: &ItemMod,
+    config: &ProgramConfig,
+    nested_account_groups: &[Ident],
+) -> TokenStream2 {
     let mod_name = &module.ident;
     let mod_vis = &module.vis;
     let content = match &module.content {
@@ -6692,6 +6714,26 @@ fn impl_program(module: &ItemMod, config: &ProgramConfig) -> TokenStream2 {
     } else {
         quote! {}
     };
+    let nested_reexports = |prefix: &str, parent: TokenStream2| {
+        if nested_account_groups.is_empty() {
+            return quote! {};
+        }
+        let uses = nested_account_groups.iter().map(|name| {
+            let module = Ident::new(
+                &format!("{prefix}{}", name.to_string().to_lowercase()),
+                name.span(),
+            );
+            quote! { pub use #parent::#module::#name; }
+        });
+        quote! {
+            /// Account groups used inside other instruction accounts.
+            pub mod nested {
+                #(#uses)*
+            }
+        }
+    };
+    let client_nested_reexports = nested_reexports("__client_accounts_", quote! { super::super });
+    let cpi_nested_reexports = nested_reexports("__cpi_accounts_", quote! { super::super::super });
 
     let cpi_cfg =
         (config.mode != ProgramMode::Interface).then(|| quote! { #[cfg(feature = "cpi")] });
@@ -6707,6 +6749,7 @@ fn impl_program(module: &ItemMod, config: &ProgramConfig) -> TokenStream2 {
         pub mod accounts {
             #interface_account_reexports
             #(#accounts_reexports)*
+            #client_nested_reexports
         }
 
         /// CPI module — gated on the `cpi` feature for normal programs and
@@ -6782,6 +6825,7 @@ fn impl_program(module: &ItemMod, config: &ProgramConfig) -> TokenStream2 {
 
             pub mod accounts {
                 #(#cpi_accounts_reexports)*
+                #cpi_nested_reexports
             }
 
             #(#cpi_wrappers)*
@@ -8476,7 +8520,7 @@ mod tests {
             program_id: syn::parse_quote!(super::ID),
         };
 
-        let generated = impl_program(&module, &config).to_string();
+        let generated = impl_program(&module, &config, &[]).to_string();
 
         assert!(
             generated.contains("pub mod instruction"),
@@ -8556,7 +8600,7 @@ mod tests {
             program_id: syn::parse_quote!(super::ID),
         };
 
-        let generated = impl_program(&module, &config).to_string();
+        let generated = impl_program(&module, &config, &[]).to_string();
 
         assert!(
             generated.contains("__ANCHOR_ACCOUNTS_PROGRAM_ID"),
@@ -8585,7 +8629,7 @@ mod tests {
             program_id: syn::parse_quote!(crate::ID),
         };
 
-        let generated = impl_program(&module, &config).to_string();
+        let generated = impl_program(&module, &config, &[]).to_string();
 
         assert!(
             !generated.contains("interface program_id does not match accounts_program_id"),
@@ -8615,7 +8659,7 @@ mod tests {
             program_id: syn::parse_quote!(super::ID),
         };
 
-        let generated = impl_program(&module, &config).to_string();
+        let generated = impl_program(&module, &config, &[]).to_string();
 
         assert!(
             generated.contains("Ambiguous discriminators for instructions"),
@@ -8716,7 +8760,7 @@ mod tests {
             program_id: syn::parse_quote!(crate::ID),
         };
 
-        let generated = impl_program(&module, &config).to_string();
+        let generated = impl_program(&module, &config, &[]).to_string();
 
         assert!(
             generated.contains(
@@ -8748,7 +8792,7 @@ mod tests {
             program_id: syn::parse_quote!(crate::ID),
         };
 
-        let generated = impl_program(&module, &config).to_string();
+        let generated = impl_program(&module, &config, &[]).to_string();
 
         assert!(
             generated.contains("anchor_lang :: TryAccounts :: update_accounts (accounts) ? ;"),
@@ -8774,7 +8818,7 @@ mod tests {
             program_id: syn::parse_quote!(crate::ID),
         };
 
-        let generated = impl_program(&module, &config).to_string();
+        let generated = impl_program(&module, &config, &[]).to_string();
 
         assert!(
             generated
@@ -8806,7 +8850,7 @@ mod tests {
             program_id: syn::parse_quote!(crate::ID),
         };
 
-        let generated = impl_program(&module, &config).to_string();
+        let generated = impl_program(&module, &config, &[]).to_string();
 
         assert!(
             generated.contains(
@@ -8841,7 +8885,7 @@ mod tests {
             program_id: syn::parse_quote!(crate::ID),
         };
 
-        let generated = impl_program(&module, &config).to_string();
+        let generated = impl_program(&module, &config, &[]).to_string();
 
         assert!(
             generated.contains("compile_error"),
@@ -8873,7 +8917,7 @@ mod tests {
             program_id: syn::parse_quote!(crate::ID),
         };
 
-        let generated = impl_program(&module, &config).to_string();
+        let generated = impl_program(&module, &config, &[]).to_string();
 
         assert!(
             generated.contains("compile_error"),

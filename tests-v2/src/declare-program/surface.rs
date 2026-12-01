@@ -68,8 +68,8 @@ fn declared_surface_deep_nested_accounts_flatten_in_idl_order() {
     let leaf_writable = Pubkey::new_unique();
     let payer = Pubkey::new_unique();
     let metas = surface::accounts::NestedLevels {
-        outer: surface::__client_accounts_outer::Outer {
-            middle: surface::__client_accounts_middle::Middle {
+        outer: surface::accounts::nested::Outer {
+            middle: surface::accounts::nested::Middle {
                 leaf_signer,
                 leaf_writable,
             }
@@ -91,7 +91,7 @@ fn declared_surface_reuses_nested_group_names_only_when_shapes_match() {
     let first_signer = Pubkey::new_unique();
     let first_readonly = Pubkey::new_unique();
     let metas = surface::accounts::SharedAlpha {
-        shared: surface::__client_accounts_shared::Shared {
+        shared: surface::accounts::nested::Shared {
             first_signer,
             first_readonly,
         }
@@ -106,7 +106,7 @@ fn declared_surface_reuses_nested_group_names_only_when_shapes_match() {
     let second_writable = Pubkey::new_unique();
     let second_signer_writable = Pubkey::new_unique();
     let metas = surface::accounts::SharedBeta {
-        shared: surface::__client_accounts_shared2::Shared2 {
+        shared: surface::accounts::nested::Shared2 {
             second_writable,
             second_signer_writable,
         }

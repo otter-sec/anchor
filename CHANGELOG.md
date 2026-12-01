@@ -12,6 +12,8 @@ The minor version will be incremented upon a breaking change and the patch versi
 
 ### Features
 
+- `declare_program!` exposes nested account groups through `accounts::nested` and `cpi::accounts::nested`.
+
 ### Fixes
 
 ### Breaking

@@ -362,7 +362,7 @@ fn declared_account_metas_preserve_flags_and_composites() {
     let vault = Pubkey::new_unique();
     let payer = Pubkey::new_unique();
     let metas = external::accounts::Composite {
-        inner: external::__client_accounts_inner::Inner { authority, vault }.into(),
+        inner: external::accounts::nested::Inner { authority, vault }.into(),
         payer,
     }
     .to_account_metas(None);
@@ -385,7 +385,7 @@ fn declared_cpi_idl_account_metas_preserve_flags_and_composites() {
     let data = Pubkey::new_unique();
     let authority = Pubkey::new_unique();
     let metas = external_cpi::accounts::Composite {
-        inner: external_cpi::__client_accounts_inner::Inner { data, authority }.into(),
+        inner: external_cpi::accounts::nested::Inner { data, authority }.into(),
         payer,
     }
     .to_account_metas(None);
