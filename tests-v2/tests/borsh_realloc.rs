@@ -40,7 +40,7 @@ fn setup() -> (LiteSVM, solana_keypair::Keypair) {
         deploy_str,
     );
 
-    let mut svm = LiteSVM::new();
+    let mut svm = tests_v2::svm();
     svm.add_program_from_file(program_id(), &deploy_dir.join("borsh_realloc.so"))
         .expect("failed to load borsh-realloc program");
 

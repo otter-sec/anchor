@@ -31,7 +31,7 @@ fn setup() -> (LiteSVM, Keypair) {
         deploy_dir.to_str().unwrap(),
     );
 
-    let mut svm = LiteSVM::new();
+    let mut svm = tests_v2::svm();
     svm.add_program_from_file(program_id(), deploy_dir.join("pda_payer_test.so"))
         .expect("deploy pda_payer_test");
 

@@ -83,7 +83,7 @@ fn setup() -> (LiteSVM, Keypair) {
         deploy_str,
     );
 
-    let mut svm = LiteSVM::new();
+    let mut svm = tests_v2::svm();
     svm.add_program_from_file(external_cpi_id(), &deploy_dir.join("external_cpi.so"))
         .expect("failed to load external_cpi program");
     svm.add_program_from_file(alt_cpi_id(), &deploy_dir.join("alt_cpi.so"))

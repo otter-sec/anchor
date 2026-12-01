@@ -280,7 +280,7 @@ fn setup() -> std::path::PathBuf {
 }
 
 fn run_tx(deploy_dir: &std::path::Path, version: OracleVersion, case: &Case) -> NormalizedResult {
-    let mut svm = LiteSVM::new();
+    let mut svm = tests_v2::svm();
     let payer = keypair_for("spl-equivalence-payer");
     if svm.airdrop(&payer.pubkey(), case.payer_lamports).is_err() {
         return NormalizedResult::Err;
