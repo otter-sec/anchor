@@ -631,16 +631,14 @@ pub mod accounts_test {
         Ok(())
     }
 
+    /// Mutates a foreign-owned `BorshAccount<T>` in memory. The generated exit
+    /// path serializes mutable borrows; the runtime rejects the resulting
+    /// foreign account data write.
     #[discrim = 32]
-    pub fn set_foreign_borsh_counter(
-        ctx: &mut Context<SetForeignBorshCounter>,
-        value: u64,
-        prepare_cpi: bool,
+    pub fn mutate_foreign_borsh_counter(
+        ctx: &mut Context<MutateForeignBorshCounter>,
     ) -> Result<()> {
-        ctx.accounts.counter.value = value;
-        if prepare_cpi {
-            let _handle = ctx.accounts.counter.try_cpi_handle_mut()?;
-        }
+        ctx.accounts.counter.value = 999;
         Ok(())
     }
 
@@ -908,7 +906,7 @@ pub struct CloseBorshCounter {
 }
 
 #[derive(Accounts)]
-pub struct SetForeignBorshCounter {
+pub struct MutateForeignBorshCounter {
     #[account(mut)]
     pub counter: BorshAccount<ForeignBorshCounter>,
 }
