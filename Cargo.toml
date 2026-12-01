@@ -80,12 +80,12 @@ all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
 
 [workspace.dependencies]
-pinocchio = { version = "0.11", default-features = false }
-# SDK crate versions used by Agave v4.3.0.
+pinocchio = { version = "0.12", default-features = false }
+# SDK crate versions used by Agave v4.3.
 solana-account = "4.5.0"
 solana-account-decoder = "4.3.0"
 solana-account-info = "3.1.1"
-solana-address = "2.7.0"
+solana-address = "2.8.0"
 solana-cli-config = "4.3.0"
 solana-client = "4.3.0"
 solana-clock = "3.2.0"

@@ -245,13 +245,12 @@ impl SlabInit for Interface<crate::TokenAccount> {
             payer_signer_seeds,
         )?;
 
-        pinocchio_token_2022::instructions::InitializeAccount3 {
-            account: &account,
-            mint: &mint,
-            owner: authority.address(),
-            token_program: program_id,
-        }
-        .invoke()
+        pinocchio_token_2022::instructions::InitializeAccount3::new(
+            &account,
+            &mint,
+            authority.address(),
+        )
+        .invoke_with_unverified_program(program_id)
     }
 }
 
@@ -395,14 +394,13 @@ impl SlabInit for Interface<crate::Mint> {
 
         initialize_mint_extensions(account, program_id, params)?;
 
-        pinocchio_token_2022::instructions::InitializeMint2 {
-            mint: &account,
+        pinocchio_token_2022::instructions::InitializeMint2::new(
+            &account,
             decimals,
-            mint_authority: authority.address(),
-            freeze_authority: params.freeze_authority.as_ref().map(|v| v.address()),
-            token_program: program_id,
-        }
-        .invoke()
+            authority.address(),
+            params.freeze_authority.as_ref().map(|v| v.address()),
+        )
+        .invoke_with_unverified_program(program_id)
     }
 }
 
