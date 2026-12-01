@@ -30,9 +30,9 @@
           }
         },
         "hello_world_v2": {
-          "binary_size_bytes": 8312,
+          "binary_size_bytes": 8232,
           "compute_units": {
-            "init": 1451
+            "init": 1448
           }
         },
         "multisig_v1": {
@@ -45,12 +45,12 @@
           }
         },
         "multisig_v2": {
-          "binary_size_bytes": 28104,
+          "binary_size_bytes": 26056,
           "compute_units": {
-            "create": 2996,
-            "deposit": 1705,
-            "execute_transfer": 2357,
-            "set_label": 754
+            "create": 2934,
+            "deposit": 1690,
+            "execute_transfer": 2286,
+            "set_label": 749
           }
         },
         "nested_v1": {
@@ -62,11 +62,11 @@
           }
         },
         "nested_v2": {
-          "binary_size_bytes": 13944,
+          "binary_size_bytes": 13256,
           "compute_units": {
-            "increment": 1023,
-            "initialize": 2863,
-            "reset": 1022
+            "increment": 1020,
+            "initialize": 2853,
+            "reset": 1017
           }
         },
         "prop_amm_v1": {
@@ -78,10 +78,10 @@
           }
         },
         "prop_amm_v2": {
-          "binary_size_bytes": 10784,
+          "binary_size_bytes": 10496,
           "compute_units": {
-            "initialize": 1433,
-            "rotate_authority": 115,
+            "initialize": 1431,
+            "rotate_authority": 112,
             "update": 26
           }
         },
@@ -114,10 +114,10 @@
           }
         },
         "vault_v2": {
-          "binary_size_bytes": 6824,
+          "binary_size_bytes": 6736,
           "compute_units": {
-            "deposit": 1975,
-            "withdraw": 478
+            "deposit": 1971,
+            "withdraw": 474
           }
         }
       }
