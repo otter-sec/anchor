@@ -232,9 +232,11 @@ With a TypeScript template (`<dim>--test-template</dim> mocha` or `jest`), the `
 
 ### Deploy to Devnet
 
-By default, the `Anchor.toml{:file}` config file in an Anchor project specifies the localnet cluster. To deploy your program to devnet, change the `cluster{:toml}` value to `"Devnet"{:js}`:
+By default, the `Anchor.toml{:file}` config file in an Anchor project specifies the localnet cluster. To deploy your program to devnet, change the `cluster{:toml}` value to `"devnet"{:js}`:
 
-```toml title="Anchor.toml" showLineNumbers add={12} del={11}
+```toml title="Anchor.toml" showLineNumbers add={14} del={13}
+skip_local_validator = true
+
 [toolchain]
 
 [features]
@@ -242,15 +244,17 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-my_program = "3ynNB373Q3VAzKp7m4x238po36hjAGFXFJB4ybN2iTyg"
+my_project = "3ynNB373Q3VAzKp7m4x238po36hjAGFXFJB4ybN2iTyg"
 
 [provider]
-cluster = "Localnet"
-cluster = "Devnet"
+cluster = "localnet"
+cluster = "devnet"
 wallet = "~/.config/solana/id.json"
 
 [scripts]
-test = "yarn run ts-mocha -p ./tsconfig.json -t 1000000 tests/**/*.ts"
+test = "cargo test"
+
+[hooks]
 ```
 
 <Callout variant="important" title="Funding the deploy wallet">
@@ -264,8 +268,8 @@ To deploy to mainnet, update the `Anchor.toml{:file}` file to specify the mainne
 
 ```toml title="Anchor.toml" add={3} del={2}
 [provider]
-cluster = "Devnet"
-cluster = "Mainnet"
+cluster = "devnet"
+cluster = "mainnet"
 wallet = "~/.config/solana/id.json"
 ```
 
@@ -300,15 +304,12 @@ A default Anchor workspace contains the following top-level files and directorie
 {/* cspell:disable */}
 
 <FileTree>
-  <Dir name=".anchor" open={false}>
-    <File name="program-logs" comment="Transaction logs from the last test run" />
-  </Dir>
   <Dir name="app" comment="Frontend code (empty by default)" />
-  <Dir name="migrations" comment="Deployment scripts (optional)" />
   <Dir name="programs" comment="Anchor programs">
     <Dir name="[project-name]">
       <Dir name="src">
         <Dir name="instructions">
+          <File name="increment.rs" />
           <File name="initialize.rs" />
         </Dir>
         <File name="constants.rs" />
@@ -316,6 +317,9 @@ A default Anchor workspace contains the following top-level files and directorie
         <File name="instructions.rs" comment="Instructions module root" />
         <File name="lib.rs" comment="Program entry point and #[program] module" />
         <File name="state.rs" comment="Account state module root" />
+      </Dir>
+      <Dir name="tests">
+        <File name="test_initialize.rs" comment="Default LiteSVM test, run with cargo test" />
       </Dir>
       <File name="Cargo.toml" />
     </Dir>
@@ -325,12 +329,10 @@ A default Anchor workspace contains the following top-level files and directorie
     <Dir name="idl" comment="JSON IDL generated from the program" />
     <Dir name="types" comment="TypeScript types derived from the IDL" />
   </Dir>
-  <Dir name="tests" comment="Integration tests (TypeScript by default)">
-    <File name="[project-name].ts" />
-  </Dir>
   <File name="Anchor.toml" comment="Workspace config (clusters, wallet, scripts)" />
   <File name="Cargo.toml" comment="Rust workspace manifest" />
-  <File name="package.json" comment="Node dependencies for TypeScript tests" />
+  <File name="rust-toolchain.toml" comment="Pinned Rust toolchain" />
+  <File name="security.json" comment="Security contact template, uploaded with --security-metadata" />
 </FileTree>
 
 {/* cspell:enable */}
