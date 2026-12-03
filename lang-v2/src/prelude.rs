@@ -40,7 +40,6 @@ pub use crate::{
     require_keys_eq,
     require_keys_neq,
     require_neq,
-    run_handler,
     // Hash
     sha256,
     sol_log_data,
