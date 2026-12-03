@@ -35,7 +35,7 @@ fn setup() -> (LiteSVM, Keypair) {
         deploy_dir.to_str().unwrap(),
     );
 
-    let mut svm = LiteSVM::new();
+    let mut svm = tests_v2::svm();
     svm.add_program_from_file(program_id(), deploy_dir.join("derives_test.so"))
         .expect("load derives_test program");
     let payer = keypair_for("derives-payer");

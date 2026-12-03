@@ -8,8 +8,7 @@ use {
         Discriminator, ErrorCode, Nested, Owner, TryAccounts,
     },
     core::{mem::size_of, ptr},
-    pinocchio::address::Address,
-    pinocchio::account::{MAX_PERMITTED_DATA_INCREASE, RuntimeAccount},
+    pinocchio::{account::RuntimeAccount, address::Address},
     solana_program_error::ProgramError,
 };
 
@@ -171,60 +170,6 @@ fn read_counter_value(buf: &AccountBuffer<128>) -> u64 {
     u64::from_le_bytes(data[8..16].try_into().unwrap())
 }
 
-fn build_dispatch_input<const N: usize>(accounts: &[&AccountBuffer<N>]) -> Vec<u64> {
-    let mut bytes = Vec::new();
-    bytes.extend_from_slice(&(accounts.len() as u64).to_le_bytes());
-
-    for account in accounts {
-        while bytes.len() % 8 != 0 {
-            bytes.push(0);
-        }
-
-        let raw = account.raw();
-        let header = unsafe {
-            core::slice::from_raw_parts(raw as *const u8, size_of::<RuntimeAccount>())
-        };
-        bytes.extend_from_slice(header);
-        bytes.extend_from_slice(account.read_data());
-        bytes.extend(core::iter::repeat_n(0u8, MAX_PERMITTED_DATA_INCREASE));
-        bytes.extend_from_slice(&0u64.to_le_bytes());
-    }
-
-    let mut backing = vec![0u64; bytes.len().div_ceil(8)];
-    unsafe {
-        ptr::copy_nonoverlapping(bytes.as_ptr(), backing.as_mut_ptr() as *mut u8, bytes.len());
-    }
-    backing
-}
-
-fn read_vault_authority_from_dispatch_input(input: &[u64]) -> [u8; 32] {
-    unsafe {
-        let account = input.as_ptr().cast::<u8>().add(size_of::<u64>()) as *const RuntimeAccount;
-        let data_len = (*account).data_len as usize;
-        let data = core::slice::from_raw_parts(
-            (account as *const u8).add(size_of::<RuntimeAccount>()),
-            data_len,
-        );
-        data[8..40].try_into().unwrap()
-    }
-}
-
-fn build_rotate_ix_data() -> Vec<u64> {
-    let ix = crate::instruction::Rotate {};
-    let data = <crate::instruction::Rotate as anchor_lang::InstructionData>::data(&ix);
-    let byte_len = size_of::<u64>() + data.len() + 32;
-    let mut bytes = Vec::with_capacity(byte_len);
-    bytes.extend_from_slice(&(data.len() as u64).to_le_bytes());
-    bytes.extend_from_slice(&data);
-    bytes.extend_from_slice(&crate::ID.to_bytes());
-
-    let mut backing = vec![0u64; bytes.len().div_ceil(8)];
-    unsafe {
-        ptr::copy_nonoverlapping(bytes.as_ptr(), backing.as_mut_ptr() as *mut u8, bytes.len());
-    }
-    backing
-}
-
 #[test]
 fn try_accounts_checks_authority_before_running_updates() {
     let vault = vault_account(OLD_AUTHORITY);
@@ -290,22 +235,36 @@ fn generated_dispatch_runs_update_phase_before_user_handler() {
     let vault = vault_account(OLD_AUTHORITY);
     let current = signer_account(OLD_AUTHORITY, true);
     let replacement = unchecked_account(NEW_AUTHORITY);
-    let mut input = build_dispatch_input(&[&vault, &current, &replacement]);
-    let ix_buf = build_rotate_ix_data();
-
-    let result = unsafe {
-        crate::__anchor_dispatch(
-            input.as_mut_ptr() as *mut u8,
-            ix_buf.as_ptr().cast::<u8>().add(8),
-        )
+    // The SIMD-0449 table follows the program ID and is eight-byte aligned.
+    #[repr(C)]
+    struct DispatchInput {
+        num_accounts: u64,
+        ix_len: u64,
+        ix_data: [u8; 8],
+        program_id: [u8; 32],
+        accounts: [*mut RuntimeAccount; 3],
+    }
+    let ix = crate::instruction::Rotate {};
+    let mut input = DispatchInput {
+        num_accounts: 3,
+        ix_len: 8,
+        ix_data: <crate::instruction::Rotate as anchor_lang::InstructionData>::data(&ix)
+            .as_slice()
+            .try_into()
+            .unwrap(),
+        program_id: crate::ID.to_bytes(),
+        accounts: [vault.raw(), current.raw(), replacement.raw()],
     };
+
+    let r1 = ptr::addr_of_mut!(input).cast::<u8>();
+    let result = unsafe { crate::__anchor_dispatch(r1, r1.add(2 * size_of::<u64>())) };
 
     assert_eq!(
         result, 0,
         "generated dispatch must run updates before the user handler observes accounts"
     );
     assert_eq!(
-        read_vault_authority_from_dispatch_input(&input),
+        read_vault_authority(&vault),
         NEW_AUTHORITY,
         "generated dispatch must persist update-phase mutations when exit_accounts runs"
     );

@@ -1,11 +1,33 @@
 use {
-    crate::{
-        context::{Bumps, Context},
-        cursor::AccountCursor,
-    },
+    crate::context::{Bumps, Context},
     pinocchio::{account::AccountView, address::Address},
     solana_program_error::ProgramError,
 };
+
+/// Dispatch from the SBF loader's r1 and r2 input pointers.
+///
+/// # Safety
+/// Both pointers must come from the same invocation. The SBF runtime must
+/// provide the SIMD-0449 account pointer table.
+#[doc(hidden)]
+#[inline(always)]
+pub unsafe fn dispatch_entrypoint(
+    input: *mut u8,
+    instruction_data: *const u8,
+    dispatch: impl FnOnce(&Address, &[AccountView], &[u8]) -> u64,
+) -> u64 {
+    // Pinocchio prepares the views and records their original data lengths.
+    let mut status = 0;
+    pinocchio::entrypoint::process_program_input(
+        input,
+        instruction_data.cast_mut(),
+        |id, views, data| {
+            status = dispatch(id, views, data);
+            Ok(())
+        },
+    );
+    status
+}
 
 /// Trait that `#[derive(Accounts)]` implements on account structs.
 pub trait TryAccounts: Bumps + Sized {
@@ -47,28 +69,20 @@ pub trait TryAccounts: Bumps + Sized {
 
 /// Run a handler inside a fully-constructed [`Context`].
 ///
-/// Walks all declared accounts in one `walk_n(HEADER_SIZE)` call, then
-/// passes the views slice to `T::validate_accounts` for per-field loading and
-/// constraint checking. The residual cursor (past the declared accounts) is
-/// handed to `Context` for lazy `remaining_accounts()` access.
+/// Splits the runtime account views into declared and trailing accounts.
 #[doc(hidden)]
 #[inline(always)]
 pub fn run_handler<'a, T: TryAccounts, R>(
     program_id: &'a Address,
-    cursor: &'a mut AccountCursor,
+    views: &'a [AccountView],
     ix_data: &'a [u8],
-    num_accounts: usize,
     handler: impl FnOnce(&mut Context<'a, T>, T::IxArgs<'a>) -> Result<R, ProgramError>,
 ) -> Result<R, ProgramError> {
-    if num_accounts < T::HEADER_SIZE {
-        return Err(crate::ErrorCode::AccountNotEnoughKeys.into());
-    }
-    // SAFETY: the dispatcher's account count check covers the declared prefix.
-    let views = unsafe { cursor.walk_n(T::HEADER_SIZE) };
-    let (ctx_accounts, bumps, ix_args) = T::validate_accounts(program_id, views, ix_data)?;
-    const _: () = assert!(pinocchio::MAX_TX_ACCOUNTS <= u8::MAX as usize);
-    let remaining_num = (num_accounts - T::HEADER_SIZE) as u8;
-    let mut ctx = Context::new(program_id, ctx_accounts, bumps, cursor, remaining_num);
+    let (declared, remaining) = views
+        .split_at_checked(T::HEADER_SIZE)
+        .ok_or(crate::ErrorCode::AccountNotEnoughKeys)?;
+    let (ctx_accounts, bumps, ix_args) = T::validate_accounts(program_id, declared, ix_data)?;
+    let mut ctx = Context::new(program_id, ctx_accounts, bumps, remaining);
     let result = handler(&mut ctx, ix_args)?;
     ctx.accounts.exit_accounts(ix_data)?;
     Ok(result)

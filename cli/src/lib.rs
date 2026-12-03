@@ -5994,6 +5994,10 @@ fn surfpool_flags(
     flags.push("--feature".to_string());
     flags.push("deprecate_rent_exemption_threshold".to_string());
 
+    // FIXME: Remove manual SIMD-0449 activation once Surfpool enables it by default.
+    flags.push("--feature".to_string());
+    flags.push("ptr9umikaeAS7ZBBp2fsfRhie16F1V2jCKA2y6gXNAK".to_string());
+
     match skip_deploy {
         true => flags.push("--no-deploy".to_string()),
         false => {
@@ -8234,14 +8238,17 @@ mod tests {
     }
 
     #[test]
-    fn surfpool_flags_activate_v2_rent_feature() {
+    fn surfpool_flags_activate_v2_runtime_features() {
         let dir = tempdir().unwrap();
         let cfg = WithPath::new(Config::default(), dir.path().join("Anchor.toml"));
         let flags = surfpool_flags(&cfg, &None, false, false, None, &[]).unwrap();
 
-        assert!(flags
-            .windows(2)
-            .any(|args| args == ["--feature", "deprecate_rent_exemption_threshold"]));
+        for feature in [
+            "deprecate_rent_exemption_threshold",
+            "ptr9umikaeAS7ZBBp2fsfRhie16F1V2jCKA2y6gXNAK",
+        ] {
+            assert!(flags.windows(2).any(|args| args == ["--feature", feature]));
+        }
     }
 
     #[test]

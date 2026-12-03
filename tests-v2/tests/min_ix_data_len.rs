@@ -21,7 +21,7 @@ fn setup() -> (LiteSVM, Keypair) {
         deploy_dir.to_str().unwrap(),
     );
 
-    let mut svm = LiteSVM::new();
+    let mut svm = tests_v2::svm();
     svm.add_program_from_file(program_id(), deploy_dir.join("min_ix_data_len.so"))
         .expect("load min_ix_data_len program");
     let payer = keypair_for("min-ix-data-len-payer");

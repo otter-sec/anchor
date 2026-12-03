@@ -36,7 +36,7 @@ fn setup() -> (LiteSVM, Keypair) {
         deploy_str,
     );
 
-    let mut svm = LiteSVM::new();
+    let mut svm = tests_v2::svm();
     svm.add_program_from_file(program_id(), &deploy_dir.join("dup_mut.so"))
         .expect("failed to load dup-mut program");
 

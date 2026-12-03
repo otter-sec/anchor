@@ -102,7 +102,7 @@ fn setup() -> (LiteSVM, Keypair) {
         deploy_dir.to_str().unwrap(),
     );
 
-    let mut svm = LiteSVM::new();
+    let mut svm = tests_v2::svm();
     svm.add_program_from_file(program_id(), deploy_dir.join("spl_test.so"))
         .expect("load spl_test program");
     svm.add_program_from_file(token_2022_program_id(), token_2022_mainnet_so_path())
