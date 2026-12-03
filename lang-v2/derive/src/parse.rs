@@ -3036,21 +3036,21 @@ pub fn parse_field(
                 quote! {
                     match (#sibling).as_ref() {
                         Some(__anchor_account) => {
-                            Some(*__anchor_account.account().address())
+                            Some(__anchor_account.account().address())
                         }
                         None => None,
                     }
                 }
             } else {
-                quote! { Some(*#sibling.account().address()) }
+                quote! { Some(#sibling.account().address()) }
             };
             constraints.push(quote! {
                 {
-                    let __unique_other: Option<anchor_lang::Address> = #other_addr;
+                    let __unique_other: Option<&anchor_lang::Address> = #other_addr;
                     if let Some(__other) = __unique_other {
                         if anchor_lang::address_eq(
                             #field_name.account().address(),
-                            &__other,
+                            __other,
                         ) {
                             return Err(anchor_lang::ErrorCode::ConstraintUnique.into());
                         }
