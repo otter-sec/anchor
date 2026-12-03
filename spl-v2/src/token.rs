@@ -163,12 +163,8 @@ impl SlabInit for TokenAccount {
             payer_signer_seeds,
         )?;
 
-        pinocchio_token::instructions::InitializeAccount3 {
-            account: &account,
-            mint: &mint,
-            owner: authority.address(),
-        }
-        .invoke()
+        pinocchio_token::instructions::InitializeAccount3::new(&account, &mint, authority.address())
+            .invoke()
     }
 }
 
