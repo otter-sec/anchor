@@ -106,7 +106,7 @@ unsafe impl Zeroable for TokenAccount {}
 // keeps it out of the user's IDL `types[]` array (matches v1's
 // `impl_idl_build!` behavior for this type).
 #[doc(hidden)]
-impl anchor_lang::IdlAccountType for TokenAccount {}
+impl anchor_lang::idl_build::IdlAccountType for TokenAccount {}
 
 // On-chain size — SPL Token program requires 165 bytes. Used by
 // `#[account(init, token::*)]` as the default when `space` is omitted.

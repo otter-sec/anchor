@@ -61,7 +61,7 @@ impl Deref for FakeMintAccount {
     }
 }
 
-impl anchor_lang::IdlAccountType for FakeMintAccount {}
+impl anchor_lang::idl_build::IdlAccountType for FakeMintAccount {}
 
 impl AnchorAccount for FakeMintAccount {
     type Data = FakeMintData;
@@ -135,7 +135,7 @@ impl Deref for FakeTokenAccount {
     }
 }
 
-impl anchor_lang::IdlAccountType for FakeTokenAccount {}
+impl anchor_lang::idl_build::IdlAccountType for FakeTokenAccount {}
 
 impl AnchorAccount for FakeTokenAccount {
     type Data = FakeTokenData;

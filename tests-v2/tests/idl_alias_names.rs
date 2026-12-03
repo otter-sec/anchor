@@ -24,7 +24,7 @@ pub mod models {
     }
 
     #[derive(Clone, IdlType, AnchorSerialize, AnchorDeserialize)]
-    pub struct Wrapper<T: IdlAccountType> {
+    pub struct Wrapper<T: anchor_lang::idl_build::IdlAccountType> {
         pub value: T,
     }
 }

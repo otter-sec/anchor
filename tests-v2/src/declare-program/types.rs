@@ -1,5 +1,5 @@
 use {
-    anchor_lang::{Discriminator, Id, IdlAccountType, InstructionData},
+    anchor_lang::{idl_build::IdlAccountType, Discriminator, Id, InstructionData},
     declare_program_types::weird_types,
     solana_pubkey::Pubkey,
     std::collections::{BTreeMap, BTreeSet},

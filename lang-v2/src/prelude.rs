@@ -40,7 +40,6 @@ pub use crate::{
     require_keys_eq,
     require_keys_neq,
     require_neq,
-    run_handler,
     // Hash
     sha256,
     sol_log_data,
@@ -51,8 +50,6 @@ pub use crate::{
     AccountClose,
     // Constraints
     AccountConstraint,
-    // Loader & dispatch
-    AccountLoader,
     // Client
     AccountMeta as AnchorAccountMeta,
     // Derive macros
@@ -95,13 +92,12 @@ pub use crate::{
     ToCpiHandleMut,
     TryAccounts,
 };
-pub use crate::{emit_cpi, event_cpi};
 #[cfg(feature = "compat")]
 pub use crate::{err, error, pubkey};
 // Re-export pinocchio sysvar types and trait for use with Sysvar<T>
 pub use pinocchio::sysvars::Sysvar as PinocchioSysvar;
 pub use {
-    crate::{IdlAccountType, IdlType},
+    crate::{emit_cpi, event_cpi, IdlType},
     pinocchio::{
         account::AccountView,
         address::Address,

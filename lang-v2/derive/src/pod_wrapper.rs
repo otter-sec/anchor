@@ -247,14 +247,14 @@ pub fn expand(item: TokenStream) -> TokenStream {
             feature = "idl-build",
             not(any(target_os = "solana", target_arch = "bpf"))
         ))]
-        impl anchor_lang::IdlAccountType for #pod_name {
+        impl anchor_lang::idl_build::IdlAccountType for #pod_name {
             const __IDL_TYPE_DEF: Option<&'static str> = Some(#idl_type_def);
 
             fn __register_idl_deps(
                 _accounts: &mut anchor_lang::IdlEntries,
                 types: &mut anchor_lang::IdlEntries,
             ) {
-                if let Some(t) = <Self as anchor_lang::IdlAccountType>::__IDL_TYPE_DEF {
+                if let Some(t) = <Self as anchor_lang::idl_build::IdlAccountType>::__IDL_TYPE_DEF {
                     types.push(t);
                 }
             }

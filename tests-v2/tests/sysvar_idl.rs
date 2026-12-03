@@ -1,5 +1,5 @@
 use {
-    anchor_lang::{accounts::SysvarId, IdlAccountType},
+    anchor_lang::{accounts::SysvarId, idl_build::IdlAccountType},
     pinocchio::sysvars::{clock::Clock, instructions::Instructions, rent::Rent},
 };
 

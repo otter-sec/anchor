@@ -64,4 +64,4 @@ impl ForeignOwnerInit for UncheckedAccount {}
 view_wrapper_traits!(UncheckedAccount);
 
 #[doc(hidden)]
-impl crate::IdlAccountType for UncheckedAccount {}
+impl crate::idl_build::IdlAccountType for UncheckedAccount {}

@@ -890,7 +890,7 @@ impl<T> core::ops::DerefMut for Nested<T> {
 }
 
 #[doc(hidden)]
-impl<T: crate::IdlAccountType> crate::IdlAccountType for Nested<T> {
+impl<T: crate::idl_build::IdlAccountType> crate::idl_build::IdlAccountType for Nested<T> {
     const __IDL_ACCOUNT_ENTRY: Option<&'static str> = T::__IDL_ACCOUNT_ENTRY;
     const __IDL_TYPE_DEF: Option<&'static str> = T::__IDL_TYPE_DEF;
     fn __idl_account_entry() -> Option<&'static str> {
