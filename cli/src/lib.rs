@@ -7072,22 +7072,22 @@ fn keys_list(cfg_override: &ConfigOverride) -> Result<()> {
     })?
 }
 
-/// Points the `Anchor.toml` entry for `lib_name` at `program_id`. Entries are matched by
+/// Points every `Anchor.toml` entry for `lib_name` at `program_id`. Entries are matched by
 /// their snake_case name, since `anchor new` used to write them as typed (`my-prog`).
-/// Returns the entry's name if it was out of date.
-fn update_program_entry(
+/// Returns the names of the entries that were out of date.
+fn update_program_entries(
     programs: &mut BTreeMap<String, ProgramDeployment>,
     lib_name: &str,
     program_id: &str,
-) -> Option<String> {
-    let (name, deployment) = programs
-        .iter_mut()
-        .find(|(name, _)| name.to_snake_case() == lib_name)?;
-    if deployment.address.to_string() == program_id {
-        return None;
+) -> Vec<String> {
+    let mut updated = Vec::new();
+    for (name, deployment) in programs.iter_mut() {
+        if name.to_snake_case() == lib_name && deployment.address.to_string() != program_id {
+            deployment.address = Pubkey::try_from(program_id).unwrap();
+            updated.push(name.clone());
+        }
     }
-    deployment.address = Pubkey::try_from(program_id).unwrap();
-    Some(name.clone())
+    updated
 }
 
 /// Sync program `declare_id!` pubkeys with the pubkey from `target/deploy/<KEYPAIR>.json`.
@@ -7143,13 +7143,15 @@ fn keys_sync(cfg_override: &ConfigOverride, program_name: Option<String>) -> Res
                     continue;
                 }
 
-                if let Some(name) =
-                    update_program_entry(programs, &program.lib_name, &actual_program_id)
-                {
-                    println!(
-                        "Found incorrect program id declaration in Anchor.toml for the \
-                         program `{name}`"
-                    );
+                let updated =
+                    update_program_entries(programs, &program.lib_name, &actual_program_id);
+                if !updated.is_empty() {
+                    for name in &updated {
+                        println!(
+                            "Found incorrect program id declaration in Anchor.toml for the \
+                             program `{name}`"
+                        );
+                    }
                     fs::write(cfg.path(), cfg.to_string())?;
                     println!("Updated to {actual_program_id}\n");
                     break;
@@ -7891,30 +7893,27 @@ mod tests {
     }
 
     #[test]
-    fn test_update_program_entry_matches_dashed_entry() {
+    fn test_update_program_entries_matches_dashed_and_snake_entries() {
         let old = Pubkey::new_unique();
         let new = Pubkey::new_unique();
-        let mut programs = BTreeMap::from([(
-            "my-prog".to_string(),
-            ProgramDeployment {
-                address: old,
-                path: None,
-                idl: None,
-            },
-        )]);
+        let entry = |address| ProgramDeployment {
+            address,
+            path: None,
+            idl: None,
+        };
+        let mut programs = BTreeMap::from([
+            ("my-prog".to_string(), entry(old)),
+            ("my_prog".to_string(), entry(old)),
+            ("other".to_string(), entry(old)),
+        ]);
         assert_eq!(
-            update_program_entry(&mut programs, "my_prog", &new.to_string()),
-            Some("my-prog".to_string())
+            update_program_entries(&mut programs, "my_prog", &new.to_string()),
+            vec!["my-prog".to_string(), "my_prog".to_string()]
         );
         assert_eq!(programs["my-prog"].address, new);
-        assert_eq!(
-            update_program_entry(&mut programs, "my_prog", &new.to_string()),
-            None
-        );
-        assert_eq!(
-            update_program_entry(&mut programs, "other", &old.to_string()),
-            None
-        );
+        assert_eq!(programs["my_prog"].address, new);
+        assert_eq!(programs["other"].address, old);
+        assert!(update_program_entries(&mut programs, "my_prog", &new.to_string()).is_empty());
     }
 
     #[test]
