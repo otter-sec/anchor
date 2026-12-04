@@ -364,6 +364,31 @@ The selected Anchor version controls the generated Rust program and Rust test
 template dependencies. V2 templates use the `anchor-next` git dependencies until
 the v2 crates are published.
 
+## Wallet Commands
+
+### Keygen
+
+Generate a disposable local wallet, print its public key, and verify that the
+keypair can sign for that public key.
+
+```shell
+anchor keygen new --silent --no-passphrase --outfile ./example-wallet.json
+anchor keygen pubkey ./example-wallet.json
+anchor keygen verify "$(anchor keygen pubkey ./example-wallet.json)" ./example-wallet.json
+```
+
+Keep the keypair file private. The public key is safe to share.
+
+### Address
+
+Print the public key of the configured wallet. Use `--provider.wallet` to read a
+different keypair file.
+
+```shell
+anchor address
+anchor address --provider.wallet ./example-wallet.json
+```
+
 ## Keys
 
 Program keypair commands.
