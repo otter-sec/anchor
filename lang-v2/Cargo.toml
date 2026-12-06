@@ -190,5 +190,5 @@ name = "init_if_needed_reuse_validation"
 required-features = ["testing"]
 
 [[test]]
-name = "unique_constraint_5306"
+name = "unique_constraint"
 required-features = ["testing"]
