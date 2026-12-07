@@ -66,8 +66,8 @@ pub struct AccountAttrs {
     /// the `has_one` keyword itself so the deprecation warning emitted by
     /// the codegen can underline the original attribute.
     pub has_one: Vec<(proc_macro2::Span, Ident, Option<Expr>)>,
-    pub address: Option<Expr>,
-    pub address_error: Option<Expr>,
+    /// Expected addresses and their optional custom errors, in source order.
+    pub addresses: Vec<(Expr, Option<Expr>)>,
     pub owner: Option<Expr>,
     pub owner_error: Option<Expr>,
     pub close: Option<Ident>,
@@ -119,8 +119,7 @@ pub fn parse_account_attrs(attrs: &[Attribute]) -> syn::Result<AccountAttrs> {
         seeds: None,
         seeds_program: None,
         has_one: Vec::new(),
-        address: None,
-        address_error: None,
+        addresses: Vec::new(),
         owner: None,
         owner_error: None,
         close: None,
@@ -317,14 +316,14 @@ pub fn parse_account_attrs(attrs: &[Attribute]) -> syn::Result<AccountAttrs> {
                     }
                     "address" => {
                         input.parse::<Token![=]>()?;
-                        if result.address.is_some() {
-                            return Err(duplicate_singleton(ident.span(), "address"));
-                        }
-                        result.address = Some(input.parse()?);
-                        if input.peek(Token![@]) {
+                        let address = input.parse()?;
+                        let err = if input.peek(Token![@]) {
                             input.parse::<Token![@]>()?;
-                            result.address_error = Some(input.parse()?);
-                        }
+                            Some(input.parse()?)
+                        } else {
+                            None
+                        };
+                        result.addresses.push((address, err));
                     }
                     "owner" => {
                         input.parse::<Token![=]>()?;
@@ -1274,30 +1273,16 @@ pub struct AccountField {
     /// *another* field, so we need to keep them addressable per-source to
     /// build the inverse mapping (matches v1's `get_relations`).
     pub idl_has_one: Vec<String>,
-    /// Stringified RHS of `#[account(address = <expr>)]`. Emitted verbatim
-    /// as the `address` key of this field in the accounts JSON for
-    /// client-resolved dotted paths like `data.authority`. `None` when the
-    /// attr is absent, when the RHS was v1-encodable (see
-    /// `idl_address_v1_source`), or when the RHS is resolved from a static
-    /// expression at IDL-build time (see `idl_address_expr`) — in those cases
-    /// the constraint is surfaced through `relations` / runtime evaluation
-    /// instead. Wrapper types that carry a compile-time address via
-    /// `IdlAccountType::__IDL_ADDRESS` still emit the trait value when both
-    /// overrides are `None` (fields like `Program<System>`).
+    /// Client-resolved path for the single IDL `address` hint, when the
+    /// first representable non-relation constraint is a dotted path.
     pub idl_address: Option<String>,
     /// Runtime-resolved static `#[account(address = <expr>)]` override.
     /// Holds constant paths / const-fn calls that can be evaluated inside the
     /// generated `__idl_accounts()` function and rendered as base58.
     pub idl_address_expr: Option<TokenStream2>,
-    /// Set when `#[account(address = <sibling>.<self_name>)]` was used,
-    /// i.e. the same relationship `#[has_one = <self_name>]` on `<sibling>`
-    /// would have expressed. The outer derive turns this into an inverse
-    /// `relations` entry on self (mirroring what v1 emits), so clients
-    /// that already handle `has_one` transparently pick up the v2 spelling.
-    /// `None` for the non-v1-encodable case (RHS is a constant path, a
-    /// call, or a sibling-field access whose subfield name differs from
-    /// self's field name).
-    pub idl_address_v1_source: Option<String>,
+    /// Siblings referenced as `address = <sibling>.<self_name>`. The outer
+    /// derive emits these as `relations` on this field, matching v1 `has_one`.
+    pub idl_address_v1_sources: Vec<String>,
     /// Extracted `#[doc = "..."]` lines on the field, in source order.
     /// Emitted as `"docs":[...]` in the accounts JSON. Matches
     /// `IdlInstructionAccount.docs` (`idl/spec/src/lib.rs:83`).
@@ -2406,36 +2391,23 @@ pub fn parse_field(
         .iter()
         .map(|(_, i, _)| i.to_string())
         .collect();
-    // Classify the `#[account(address = <expr>)]` RHS for IDL emission:
-    //
-    //   * `<sibling>.<self_name>` — v1-encodable as `has_one = <self_name>`
-    //     on `<sibling>`. Surface as a `relations` entry so tooling that
-    //     already speaks v1 output sees the same shape for both spellings.
-    //     `idl_address` stays `None` to avoid double-encoding the same
-    //     check.
-    //   * Constant path / const-fn call / address! macro — evaluate at
-    //     IDL-build time and emit the resolved base58 address.
-    //   * Other dotted field paths — keep as client-side resolution hints.
-    //   * Anything else — omit from the IDL rather than emitting raw Rust
-    //     source that clients cannot resolve faithfully.
-    let (idl_address, idl_address_expr, idl_address_v1_source) = match attrs.address.as_ref() {
-        Some(addr) => {
-            match address_v1_relation_source(addr, &field_name.to_string(), field_names) {
-                Some(sibling) => (None, None, Some(sibling)),
-                None => {
-                    if let Some(expr) = static_idl_address_expr(addr, field_names, ix_arg_names) {
-                        (None, Some(expr), None)
-                    } else if let Some(hint) = dotted_address_hint(addr, field_names, ix_arg_names)
-                    {
-                        (Some(hint), None, None)
-                    } else {
-                        (None, None, None)
-                    }
-                }
+    // Keep all relations and the first static address or dotted path that
+    // fits the IDL's single `address` key. Arbitrary Rust expressions are
+    // validated at runtime.
+    let mut idl_address = None;
+    let mut idl_address_expr = None;
+    let mut idl_address_v1_sources = Vec::new();
+    let field_name_str = field_name.to_string();
+    for (addr, _) in &attrs.addresses {
+        if let Some(sibling) = address_v1_relation_source(addr, &field_name_str, field_names) {
+            idl_address_v1_sources.push(sibling);
+        } else if idl_address.is_none() && idl_address_expr.is_none() {
+            idl_address_expr = static_idl_address_expr(addr, field_names, ix_arg_names);
+            if idl_address_expr.is_none() {
+                idl_address = dotted_address_hint(addr, field_names, ix_arg_names);
             }
         }
-        None => (None, None, None),
-    };
+    }
     let idl_docs = crate::idl::extract_doc_lines(&field.attrs);
     let idl_pda = if matches!(attrs.bump.as_ref(), Some(Some(_))) {
         // Explicit bumps may be non-canonical, so clients need the address.
@@ -2538,7 +2510,7 @@ pub fn parse_field(
             idl_has_one: vec![],
             idl_address: None,
             idl_address_expr: None,
-            idl_address_v1_source: None,
+            idl_address_v1_sources: Vec::new(),
             idl_docs: vec![],
             idl_pda: None,
             idl_field_ty: Some(field_ty.clone()),
@@ -2971,8 +2943,8 @@ pub fn parse_field(
     }
 
     // address
-    if let Some(ref addr) = attrs.address {
-        let err = if let Some(ref e) = attrs.address_error {
+    for (addr, address_error) in &attrs.addresses {
+        let err = if let Some(e) = address_error {
             quote! { core::convert::Into::into(#e) }
         } else {
             quote! { anchor_lang::ErrorCode::ConstraintAddress.into() }
@@ -3411,7 +3383,7 @@ pub fn parse_field(
         idl_has_one,
         idl_address,
         idl_address_expr,
-        idl_address_v1_source,
+        idl_address_v1_sources,
         idl_docs,
         idl_pda,
         idl_field_ty,
@@ -4050,7 +4022,7 @@ mod tests {
 
         assert!(parsed.idl_address.is_none());
         assert!(parsed.idl_address_expr.is_some());
-        assert!(parsed.idl_address_v1_source.is_none());
+        assert!(parsed.idl_address_v1_sources.is_empty());
     }
 
     #[test]
@@ -4077,6 +4049,39 @@ mod tests {
 
         assert_eq!(parsed.idl_address.as_deref(), Some("data.expected_program"));
         assert!(parsed.idl_address_expr.is_none());
-        assert!(parsed.idl_address_v1_source.is_none());
+        assert!(parsed.idl_address_v1_sources.is_empty());
+    }
+
+    #[test]
+    fn repeated_addresses_emit_all_relations_and_first_address_hint() {
+        use syn::parse::Parser;
+
+        let field = syn::Field::parse_named
+            .parse2(quote::quote! {
+                #[account(
+                    address = { data.authority },
+                    address = data.authority,
+                    address = data.other_key,
+                    address = EXPECTED_PROGRAM,
+                    address = other.authority,
+                )]
+                pub authority: UncheckedAccount
+            })
+            .unwrap();
+        let attrs = parse_account_attrs(&field.attrs).unwrap();
+        let parsed = parse_field(
+            &field,
+            &attrs,
+            &["data".into(), "other".into(), "authority".into()],
+            &[],
+            quote::quote!(0usize),
+            &[],
+            &[],
+        )
+        .unwrap();
+
+        assert_eq!(parsed.idl_address.as_deref(), Some("data.other_key"));
+        assert!(parsed.idl_address_expr.is_none());
+        assert_eq!(parsed.idl_address_v1_sources, ["data", "other"]);
     }
 }
