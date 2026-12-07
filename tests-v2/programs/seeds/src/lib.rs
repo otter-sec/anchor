@@ -1,4 +1,4 @@
-#![allow(unused_variables)]
+#![allow(unused_variables, clippy::useless_conversion)]
 //! Test program for PDA seeds in every supported form.
 //!
 //! Covers:
@@ -258,7 +258,7 @@ pub struct InitWrappedAccountFieldSeed {
     #[account(
         init,
         payer = payer,
-        seeds = [b"oracle-wrapped-account", manager.next_oracle_id.to_le_bytes()],
+        seeds = [b"oracle-wrapped-account", u64::from(manager.next_oracle_id).to_le_bytes()],
         bump
     )]
     pub oracle: Account<Oracle>,
@@ -274,7 +274,7 @@ pub struct InitWrappedArgSeed {
     #[account(
         init,
         payer = payer,
-        seeds = [b"oracle-wrapped-arg", next_oracle_id.to_le_bytes()],
+        seeds = [b"oracle-wrapped-arg", u64::from(next_oracle_id).to_le_bytes()],
         bump
     )]
     pub oracle: Account<Oracle>,
