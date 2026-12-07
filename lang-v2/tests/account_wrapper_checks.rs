@@ -21,8 +21,7 @@ use {
         },
         programs::{System, Token},
         testing::AccountBuffer,
-        Accounts, AnchorAccount, AnchorDeserialize, AnchorSerialize, Discriminator, ErrorCode, Ids,
-        Owner, TryAccounts,
+        AnchorAccount, AnchorDeserialize, AnchorSerialize, Discriminator, ErrorCode, Ids, Owner,
     },
     bytemuck::{Pod, Zeroable},
     pinocchio::address::Address,
@@ -141,7 +140,7 @@ fn expect_err<T>(r: Result<T, ProgramError>) -> ProgramError {
 
 #[test]
 fn signer_load_rejects_non_signer() {
-    let mut buf = AccountBuffer::<128>::new();
+    let buf = AccountBuffer::<128>::new();
     buf.init(
         [0x01; 32],
         SYSTEM_PROGRAM_ID,
@@ -157,7 +156,7 @@ fn signer_load_rejects_non_signer() {
 
 #[test]
 fn signer_load_accepts_signer() {
-    let mut buf = AccountBuffer::<128>::new();
+    let buf = AccountBuffer::<128>::new();
     buf.init(
         [0x01; 32],
         SYSTEM_PROGRAM_ID,
@@ -173,7 +172,7 @@ fn signer_load_accepts_signer() {
 
 #[test]
 fn signer_load_mut_rejects_non_signer_non_writable() {
-    let mut buf = AccountBuffer::<128>::new();
+    let buf = AccountBuffer::<128>::new();
     buf.init([0x01; 32], SYSTEM_PROGRAM_ID, 0, false, false, false);
     let view = unsafe { buf.view() };
     let err = expect_err(Signer::load_mut(view));
@@ -183,7 +182,7 @@ fn signer_load_mut_rejects_non_signer_non_writable() {
 
 #[test]
 fn signer_load_mut_rejects_signer_without_writable() {
-    let mut buf = AccountBuffer::<128>::new();
+    let buf = AccountBuffer::<128>::new();
     buf.init(
         [0x01; 32],
         SYSTEM_PROGRAM_ID,
@@ -199,7 +198,7 @@ fn signer_load_mut_rejects_signer_without_writable() {
 
 #[test]
 fn signer_load_mut_rejects_writable_without_signer() {
-    let mut buf = AccountBuffer::<128>::new();
+    let buf = AccountBuffer::<128>::new();
     buf.init(
         [0x01; 32],
         SYSTEM_PROGRAM_ID,
@@ -215,7 +214,7 @@ fn signer_load_mut_rejects_writable_without_signer() {
 
 #[test]
 fn signer_load_mut_accepts_signer_and_writable() {
-    let mut buf = AccountBuffer::<128>::new();
+    let buf = AccountBuffer::<128>::new();
     buf.init(
         [0x01; 32],
         SYSTEM_PROGRAM_ID,
@@ -233,7 +232,7 @@ fn signer_load_mut_accepts_signer_and_writable() {
 
 #[test]
 fn system_account_load_rejects_non_system_owner() {
-    let mut buf = AccountBuffer::<128>::new();
+    let buf = AccountBuffer::<128>::new();
     // Owner = [0x42; 32] (program_id), not the all-zero System program id.
     buf.init([0x01; 32], PROGRAM_ID, 0, false, false, false);
     let view = unsafe { buf.view() };
@@ -243,7 +242,7 @@ fn system_account_load_rejects_non_system_owner() {
 
 #[test]
 fn system_account_load_accepts_system_owner() {
-    let mut buf = AccountBuffer::<128>::new();
+    let buf = AccountBuffer::<128>::new();
     buf.init([0x01; 32], SYSTEM_PROGRAM_ID, 0, false, false, false);
     let view = unsafe { buf.view() };
     let sa = SystemAccount::load(view).unwrap();
@@ -256,7 +255,7 @@ fn system_account_default_load_mut_rejects_non_writable() {
     // an `is_writable` check first — a non-writable account must surface
     // `ConstraintMut`, not `IllegalOwner`, even though the owner check
     // would also fail.
-    let mut buf = AccountBuffer::<128>::new();
+    let buf = AccountBuffer::<128>::new();
     buf.init(
         [0x01; 32], PROGRAM_ID, 0, false, /*writable*/ false, false,
     );
@@ -268,7 +267,7 @@ fn system_account_default_load_mut_rejects_non_writable() {
 #[test]
 fn system_account_default_load_mut_rejects_writable_wrong_owner() {
     // Writable passes, then the owner check fires.
-    let mut buf = AccountBuffer::<128>::new();
+    let buf = AccountBuffer::<128>::new();
     buf.init(
         [0x01; 32], PROGRAM_ID, 0, false, /*writable*/ true, false,
     );
@@ -284,7 +283,7 @@ fn unchecked_account_load_accepts_anything() {
     // Whatever the flags / owner, `UncheckedAccount::load` must succeed:
     // it's the escape hatch for programs that want to run validation
     // themselves in a derive-level `address = X @ MyErr` constraint.
-    let mut buf = AccountBuffer::<128>::new();
+    let buf = AccountBuffer::<128>::new();
     buf.init([0xAB; 32], [0x99; 32], 0, false, false, false);
     let view = unsafe { buf.view() };
     let ua = UncheckedAccount::load(view).unwrap();
@@ -293,7 +292,7 @@ fn unchecked_account_load_accepts_anything() {
 
 #[test]
 fn unchecked_account_default_load_mut_rejects_non_writable() {
-    let mut buf = AccountBuffer::<128>::new();
+    let buf = AccountBuffer::<128>::new();
     buf.init(
         [0xAB; 32], [0x99; 32], 0, false, /*writable*/ false, false,
     );
@@ -304,7 +303,7 @@ fn unchecked_account_default_load_mut_rejects_non_writable() {
 
 #[test]
 fn unchecked_account_load_mut_accepts_writable() {
-    let mut buf = AccountBuffer::<128>::new();
+    let buf = AccountBuffer::<128>::new();
     buf.init(
         [0xAB; 32], [0x99; 32], 0, false, /*writable*/ true, false,
     );
@@ -317,7 +316,7 @@ fn unchecked_account_load_mut_accepts_writable() {
 
 #[test]
 fn program_load_rejects_wrong_address() {
-    let mut buf = AccountBuffer::<128>::new();
+    let buf = AccountBuffer::<128>::new();
     // Address = [0x01; 32], expecting System (all-zero).
     buf.init(
         [0x01; 32], [0u8; 32], 0, false, false, /*executable*/ true,
@@ -329,7 +328,7 @@ fn program_load_rejects_wrong_address() {
 
 #[test]
 fn program_load_accepts_matching_system_address() {
-    let mut buf = AccountBuffer::<128>::new();
+    let buf = AccountBuffer::<128>::new();
     // System program address is all-zero.
     buf.init(
         [0u8; 32], [0u8; 32], 0, false, false, /*executable*/ true,
@@ -342,7 +341,7 @@ fn program_load_accepts_matching_system_address() {
 #[cfg(feature = "guardrails")]
 #[test]
 fn program_load_rejects_non_executable_under_guardrails() {
-    let mut buf = AccountBuffer::<128>::new();
+    let buf = AccountBuffer::<128>::new();
     // Correct address but not executable.
     buf.init(
         [0u8; 32], [0u8; 32], 0, false, false, /*executable*/ false,
@@ -355,7 +354,7 @@ fn program_load_rejects_non_executable_under_guardrails() {
 #[test]
 fn program_load_token_wrong_address_rejects() {
     // Arbitrary non-Token address — must reject on the address compare.
-    let mut buf = AccountBuffer::<128>::new();
+    let buf = AccountBuffer::<128>::new();
     buf.init(
         [0x01; 32], [0u8; 32], 0, false, false, /*executable*/ true,
     );
@@ -367,7 +366,7 @@ fn program_load_token_wrong_address_rejects() {
 #[cfg(feature = "guardrails")]
 #[test]
 fn interface_load_rejects_non_executable_under_guardrails() {
-    let mut buf = AccountBuffer::<128>::new();
+    let buf = AccountBuffer::<128>::new();
     buf.init(
         [0u8; 32], [0u8; 32], 0, false, false, /*executable*/ false,
     );
@@ -382,7 +381,7 @@ fn interface_load_rejects_non_executable_under_guardrails() {
 fn sysvar_load_rejects_wrong_address() {
     // Passing a non-Clock address for `Sysvar<Clock>` must reject before
     // any syscall runs — see `sysvar.rs`'s `InvalidArgument` path.
-    let mut buf = AccountBuffer::<128>::new();
+    let buf = AccountBuffer::<128>::new();
     buf.init([0x01; 32], [0u8; 32], 0, false, false, false);
     let view = unsafe { buf.view() };
     let err = expect_err(Sysvar::<pinocchio::sysvars::clock::Clock>::load(view));

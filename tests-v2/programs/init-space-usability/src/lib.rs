@@ -100,7 +100,7 @@ pub mod init_space_usability {
 
 fn require_space<T: Space>(expected: usize) -> Result<()> {
     if T::INIT_SPACE != expected {
-        return Err(ProgramError::InvalidAccountData.into());
+        return Err(ProgramError::InvalidAccountData);
     }
     Ok(())
 }

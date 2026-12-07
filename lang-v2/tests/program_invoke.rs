@@ -187,7 +187,7 @@ fn checked_invoke_uses_one_instruction_account_view() {
 fn cpi_metadata_outlives_the_handle_value() {
     let buffer = slab_account_view([1; 32], true, 9);
     let view = unsafe { buffer.view() };
-    let mut account = unsafe { Account::<PodCounter>::load_mut(view) }.unwrap();
+    let mut account = Account::<PodCounter>::load_mut(view).unwrap();
 
     let readonly = {
         let handle = account.cpi_handle();

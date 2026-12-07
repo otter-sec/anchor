@@ -1,4 +1,4 @@
-#![allow(dead_code)]
+#![allow(dead_code, unexpected_cfgs)]
 
 use anchor_lang::{prelude::*, InstructionData, TryAccounts, Vec as AnchorVec};
 
@@ -22,13 +22,13 @@ pub struct NoArgs {
 }
 
 #[derive(Accounts)]
-#[instruction(amount: u64, step: i32)]
+#[instruction(_amount: u64, _step: i32)]
 pub struct WithArgs {
     pub account: UncheckedAccount,
 }
 
 #[derive(Accounts)]
-#[instruction(amount: u64)]
+#[instruction(_amount: u64)]
 pub struct PrefixOnly {
     pub account: UncheckedAccount,
 }

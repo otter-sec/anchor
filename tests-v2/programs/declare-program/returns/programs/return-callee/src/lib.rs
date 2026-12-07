@@ -71,13 +71,10 @@ pub mod return_callee {
             .saturating_add(ctx.accounts.data.calls as u64);
         ctx.accounts.data.last_base = base;
         ctx.accounts.data.last_result = amount;
-        let mut samples = Vec::new();
-        samples.push(bonus);
-        samples.push(ctx.accounts.data.calls);
         Ok(ReturnPayload {
             amount,
             label: String::from("return-payload"),
-            samples,
+            samples: vec![bonus, ctx.accounts.data.calls],
             maybe_authority: Some(*ctx.accounts.authority.address()),
         })
     }

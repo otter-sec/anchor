@@ -38,7 +38,7 @@ pub mod token_2022_ext_transfer_hook {
 }
 
 #[derive(Accounts)]
-#[instruction(authority: Address, program_id: Address)]
+#[instruction(_authority: Address, _program_id: Address)]
 pub struct Initialize {
     #[account(mut)]
     pub mint: UncheckedAccount,
@@ -46,7 +46,7 @@ pub struct Initialize {
 }
 
 #[derive(Accounts)]
-#[instruction(program_id: Address)]
+#[instruction(_program_id: Address)]
 pub struct Update {
     #[account(mut)]
     pub mint: UncheckedAccount,

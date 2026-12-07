@@ -38,7 +38,7 @@ pub mod token_2022_ext_group_member_pointer {
 }
 
 #[derive(Accounts)]
-#[instruction(authority: Address, member_address: Address)]
+#[instruction(_authority: Address, _member_address: Address)]
 pub struct Initialize {
     #[account(mut)]
     pub mint: UncheckedAccount,
@@ -46,7 +46,7 @@ pub struct Initialize {
 }
 
 #[derive(Accounts)]
-#[instruction(member_address: Address)]
+#[instruction(_member_address: Address)]
 pub struct Update {
     #[account(mut)]
     pub mint: UncheckedAccount,

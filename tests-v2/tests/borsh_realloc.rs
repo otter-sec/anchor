@@ -41,7 +41,7 @@ fn setup() -> (LiteSVM, solana_keypair::Keypair) {
     );
 
     let mut svm = LiteSVM::new();
-    svm.add_program_from_file(program_id(), &deploy_dir.join("borsh_realloc.so"))
+    svm.add_program_from_file(program_id(), deploy_dir.join("borsh_realloc.so"))
         .expect("failed to load borsh-realloc program");
 
     let payer = keypair_for("borsh-realloc-payer");

@@ -46,7 +46,10 @@ fn indexing_and_iter() {
     }
     // Iter covers populated elements only.
     let sum: u64 = v.iter().map(|p| p.get()).sum();
-    assert_eq!(sum, 0 + 10 + 20 + 30 + 40);
+    #[allow(clippy::identity_op)]
+    {
+        assert_eq!(sum, 0 + 10 + 20 + 30 + 40);
+    }
 }
 
 #[test]

@@ -1,3 +1,4 @@
+#![allow(unused_variables, clippy::too_many_arguments)]
 //! Examples for `anchor-spl` Mint and TokenAccount workflows.
 //!
 //! The handlers show common SPL initialization, CPI helpers, account

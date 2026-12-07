@@ -49,7 +49,7 @@ fn custom_schema_minimum_exceeds_physical_layout() {
         <CustomAccount as AnchorAccount>::MIN_DATA_LEN,
         DECLARED_MIN_DATA_LEN
     );
-    assert!(DECLARED_MIN_DATA_LEN > PHYSICAL_MIN_DATA_LEN);
+    const { assert!(DECLARED_MIN_DATA_LEN > PHYSICAL_MIN_DATA_LEN) };
 }
 
 #[test]
@@ -94,7 +94,7 @@ fn setup_ledger(data_len: usize, populated_len: u32) -> AccountBuffer<256> {
 #[test]
 fn tail_slab_min_data_len_floors_at_schema_minimum() {
     // Structural layout on its own is smaller than the schema floor.
-    assert!(TAIL_ITEMS_OFFSET < DECLARED_MIN_DATA_LEN);
+    const { assert!(TAIL_ITEMS_OFFSET < DECLARED_MIN_DATA_LEN) };
     // Slab must expose the max of the two, not the raw structural offset.
     assert_eq!(
         <CustomLedger as AnchorAccount>::MIN_DATA_LEN,

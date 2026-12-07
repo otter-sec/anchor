@@ -351,7 +351,7 @@ fn emit_wincode_event_decodes_with_client_parse_logs() {
     assert_eq!(events.len(), 1);
     assert_eq!(events[0].amount, 12345);
     assert_eq!(events[0].step, -7);
-    assert_eq!(events[0].flag, true);
+    assert!(events[0].flag);
 }
 
 #[test]

@@ -29,10 +29,10 @@ pub mod dispatch_remaining {
         let counter = *ctx.accounts.counter.account().address();
         let remaining = ctx.remaining_accounts();
         if remaining.len() != expected_count as usize {
-            return Err(ProgramError::InvalidArgument.into());
+            return Err(ProgramError::InvalidArgument);
         }
         if expected_count == 2 && remaining[0].address() != &counter {
-            return Err(ProgramError::InvalidAccountData.into());
+            return Err(ProgramError::InvalidAccountData);
         }
         Ok(())
     }
@@ -42,16 +42,16 @@ pub mod dispatch_remaining {
         let first = {
             let accounts = ctx.remaining_accounts();
             if accounts.len() != 2 {
-                return Err(ProgramError::InvalidArgument.into());
+                return Err(ProgramError::InvalidArgument);
             }
             [*accounts[0].address(), *accounts[1].address()]
         };
         let second = ctx.remaining_accounts();
         if second.len() != 2 {
-            return Err(ProgramError::InvalidArgument.into());
+            return Err(ProgramError::InvalidArgument);
         }
         if first[0] != *second[0].address() || first[1] != *second[1].address() {
-            return Err(ProgramError::InvalidAccountData.into());
+            return Err(ProgramError::InvalidAccountData);
         }
         Ok(())
     }
@@ -64,7 +64,7 @@ pub mod dispatch_remaining {
         ctx.accounts.counter.value = value;
         let remaining = ctx.remaining_accounts();
         if remaining.len() != 1 {
-            return Err(ProgramError::InvalidArgument.into());
+            return Err(ProgramError::InvalidArgument);
         }
         Ok(())
     }
@@ -72,7 +72,7 @@ pub mod dispatch_remaining {
     #[discrim = 5]
     pub fn arg_echo(_ctx: &mut Context<ReadRemaining>, value: u64, tag: [u8; 4]) -> Result<()> {
         if value != 0x0102_0304_0506_0708 || tag != *b"echo" {
-            return Err(ProgramError::InvalidInstructionData.into());
+            return Err(ProgramError::InvalidInstructionData);
         }
         Ok(())
     }
@@ -87,7 +87,7 @@ pub mod dispatch_remaining {
         }
         let remaining = ctx.remaining_accounts();
         if remaining.len() != expected_count as usize {
-            return Err(ProgramError::InvalidArgument.into());
+            return Err(ProgramError::InvalidArgument);
         }
         Ok(())
     }

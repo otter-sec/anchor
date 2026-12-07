@@ -2949,7 +2949,6 @@ fn interface_mint_token_program_constraint_rejects_wrong_program() {
 /// Helpers for building TLV values matching the `anchor-spl::extensions`
 /// struct layouts exactly. All fields are alignment-1, so raw byte-level
 /// construction is safe.
-
 fn tlv_transfer_fee_config(
     authority: &Pubkey,
     withdraw_authority: &Pubkey,

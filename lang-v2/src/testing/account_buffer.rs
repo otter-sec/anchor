@@ -176,3 +176,9 @@ impl<const N: usize> AccountBuffer<N> {
         }
     }
 }
+
+impl<const N: usize> Default for AccountBuffer<N> {
+    fn default() -> Self {
+        Self::new()
+    }
+}

@@ -179,6 +179,7 @@ fn send_init_ata_with_programs(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn send_init_ata_with_programs_and_system(
     svm: &mut LiteSVM,
     payer: &Keypair,

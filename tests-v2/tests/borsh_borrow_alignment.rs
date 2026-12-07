@@ -1,4 +1,4 @@
-use anchor_lang::{wincode, BORSH_CONFIG};
+use anchor_lang::BORSH_CONFIG;
 
 #[test]
 fn borsh_config_still_deserializes_align_one_borrowed_bytes() {

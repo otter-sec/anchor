@@ -142,7 +142,7 @@ fn set_system_account(svm: &mut LiteSVM, address: Pubkey, lamports: u64, data_le
 
 fn set_foreign_borsh_counter(svm: &mut LiteSVM, address: Pubkey, value: u64) {
     let mut data = Vec::with_capacity(16);
-    data.extend_from_slice(&foreign_borsh_counter_disc());
+    data.extend_from_slice(foreign_borsh_counter_disc());
     data.extend_from_slice(&value.to_le_bytes());
     svm.set_account(
         address,
@@ -359,8 +359,7 @@ fn manual_close_ledger_then_derive_close_fails_and_rolls_back() {
         "{:?}",
         result
             .as_ref()
-            .err()
-            .expect("manual_close_ledger should fail")
+            .expect_err("manual_close_ledger should fail")
     );
     assert!(
         err.contains("Program failed to complete")
@@ -558,7 +557,7 @@ fn read_clock_rejects_wrong_sysvar() {
     // `Sysvar<Clock>::load`.
     let metas = vec![AccountMeta::new_readonly(rent_sysvar_id(), false)];
     let result = send_instruction(&mut svm, program_id(), vec![5], metas, &payer, &[]);
-    let err_msg = format!("{:?}", result.as_ref().err().expect("should fail"));
+    let err_msg = format!("{:?}", result.as_ref().expect_err("should fail"));
     // The sysvar ID mismatch surfaces as InvalidArgument, InvalidAccountData,
     // or a Custom error depending on the runtime path.
     assert!(
@@ -645,7 +644,7 @@ fn check_system_rejects_non_system_owned() {
         &payer,
         &[],
     );
-    let err_msg = format!("{:?}", result.as_ref().err().expect("should fail"));
+    let err_msg = format!("{:?}", result.as_ref().expect_err("should fail"));
     assert!(
         err_msg.contains("IllegalOwner") || err_msg.contains("Custom("),
         "non-system-owned account should be rejected with owner error, got: {err_msg}"
@@ -671,6 +670,7 @@ fn touch_unchecked_accepts_arbitrary_account() {
 
 // ---- Helpers ---------------------------------------------------------------
 
+#[allow(clippy::result_large_err)]
 fn call_raw(
     svm: &mut LiteSVM,
     payer: &Keypair,
@@ -714,7 +714,7 @@ fn assert_program_marker_rejects_wrong_pubkey(
         disc,
         vec![AccountMeta::new_readonly(wrong_program, false)],
     );
-    let err = format!("{:?}", result.as_ref().err().expect("should fail"));
+    let err = format!("{:?}", result.as_ref().expect_err("should fail"));
     assert!(
         err.contains("IncorrectProgramId") || err.contains("Custom("),
         "Program<{marker_name}> must reject wrong pubkey {wrong_program}, got: {err}"
@@ -785,7 +785,7 @@ fn read_clock_rejects_wrong_sysvar_with_specific_error() {
     let (mut svm, payer) = setup();
     let metas = vec![AccountMeta::new_readonly(rent_sysvar_id(), false)];
     let result = call_raw(&mut svm, &payer, 5, metas);
-    let err = format!("{:?}", result.as_ref().err().expect("should fail"));
+    let err = format!("{:?}", result.as_ref().expect_err("should fail"));
     // The Sysvar<Clock> load checks the account address matches the Clock sysvar ID.
     assert!(
         err.contains("InvalidArgument")
@@ -855,7 +855,7 @@ fn check_system_rejects_program_owned_with_specific_error() {
         &payer,
         &[],
     );
-    let err = format!("{:?}", result.as_ref().err().expect("should fail"));
+    let err = format!("{:?}", result.as_ref().expect_err("should fail"));
     assert!(
         err.contains("IllegalOwner") || err.contains("Custom("),
         "expected IllegalOwner for program-owned account in SystemAccount, got: {err}"

@@ -98,7 +98,7 @@ pub mod token_2022_ext_transfer_fee {
 }
 
 #[derive(Accounts)]
-#[instruction(config_authority: Address)]
+#[instruction(_config_authority: Address)]
 pub struct Initialize {
     #[account(mut)]
     pub mint: UncheckedAccount,

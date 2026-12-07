@@ -484,6 +484,7 @@ pub trait TokenCpiExt {
         M: ToCpiHandleMut + ?Sized,
         A: ToCpiHandle + ?Sized;
 
+    #[allow(clippy::too_many_arguments)]
     fn approve_checked<'a, S, M, D, A>(
         &'a self,
         source: &'a mut S,

@@ -20,7 +20,7 @@ pub mod token_2022_ext_mint_close_authority {
 }
 
 #[derive(Accounts)]
-#[instruction(close_authority: Address)]
+#[instruction(_close_authority: Address)]
 pub struct Initialize {
     #[account(mut)]
     pub mint: UncheckedAccount,

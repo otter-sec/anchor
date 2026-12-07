@@ -349,7 +349,7 @@ where
     }
 
     fn deserialize(buf: &mut &[u8]) -> Result<T, ProgramError> {
-        let value: T = wincode::deserialize(*buf).map_err(|_| ProgramError::InvalidAccountData)?;
+        let value: T = wincode::deserialize(buf).map_err(|_| ProgramError::InvalidAccountData)?;
         let bytes = wincode::serialize(&value).map_err(|_| ProgramError::InvalidAccountData)?;
         if buf.len() < bytes.len() {
             return Err(ProgramError::InvalidAccountData);
@@ -598,7 +598,7 @@ fn sixteen_byte_discriminator_load_and_exit_round_trip() {
 
 #[test]
 fn four_byte_discriminator_rejects_buffer_shorter_than_disc() {
-    let mut buf = AccountBuffer::<256>::new();
+    let buf = AccountBuffer::<256>::new();
     // Eight-byte buffer would have passed the old hardcoded DISC_LEN=8 floor
     // for a four-byte disc type, but still be short of a real 8-byte payload
     // layout. A three-byte buffer is unambiguously below Compact's disc.
@@ -618,7 +618,7 @@ fn sixteen_byte_discriminator_rejects_classic_eight_byte_prefix() {
     // fix it still rejects an eight-byte buffer as too small for a 16-byte
     // disc — the important case is that a correctly laid-out 16+payload
     // account loads (covered above).
-    let mut buf = AccountBuffer::<256>::new();
+    let buf = AccountBuffer::<256>::new();
     buf.init([0xAA; 32], PROGRAM_ID, 8, false, true, false);
     buf.write_data(&WIDE_DISC[..8]);
     buf.set_lamports(1_000_000_000);

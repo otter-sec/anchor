@@ -150,7 +150,7 @@ fn slab_realloc_clamps_tail_len_to_resized_capacity() {
 
 #[test]
 fn slab_realloc_shrink_refunds_only_rent_delta_not_vault_balance() {
-    let mut buf = setup_ledger(/*capacity*/ 4, /*len*/ 1);
+    let buf = setup_ledger(/*capacity*/ 4, /*len*/ 1);
     let payer = AccountBuffer::<128>::new();
     payer.init([0xCC; 32], PROGRAM_ID, 0, true, true, false);
     payer.set_lamports(25);
@@ -184,7 +184,7 @@ fn slab_realloc_shrink_refunds_only_rent_delta_not_vault_balance() {
 
 #[test]
 fn slab_realloc_shrink_refund_is_capped_by_available_lamports_above_new_floor() {
-    let mut buf = setup_ledger(/*capacity*/ 4, /*len*/ 1);
+    let buf = setup_ledger(/*capacity*/ 4, /*len*/ 1);
     let payer = AccountBuffer::<128>::new();
     payer.init([0xCC; 32], PROGRAM_ID, 0, true, true, false);
     payer.set_lamports(25);
@@ -689,12 +689,12 @@ fn refund_moves_excess_lamports_to_recipient() {
 #[test]
 #[should_panic(expected = "Tried to mutate `Slab<H, T>` through a read-only load")]
 fn refund_panics_when_loaded_read_only() {
-    let mut buf = setup_ledger(/*capacity*/ 4, /*len*/ 1);
+    let buf = setup_ledger(/*capacity*/ 4, /*len*/ 1);
 
     let required = expected_min_lamports(ITEMS_OFFSET + 4 * ITEM_SIZE).unwrap();
     buf.set_lamports(required + 500);
 
-    let mut recipient = AccountBuffer::<128>::new();
+    let recipient = AccountBuffer::<128>::new();
     recipient.init([0xBB; 32], PROGRAM_ID, 0, false, true, false);
     recipient.set_lamports(25);
 
@@ -753,7 +753,7 @@ fn refund_with_self_recipient_is_noop() {
 #[test]
 #[should_panic(expected = "Tried to mutate `Slab<H, T>` through a read-only load")]
 fn top_up_panics_when_loaded_read_only() {
-    let mut buf = setup_ledger(/*capacity*/ 4, /*len*/ 1);
+    let buf = setup_ledger(/*capacity*/ 4, /*len*/ 1);
 
     let required = expected_min_lamports(ITEMS_OFFSET + 4 * ITEM_SIZE).unwrap();
     buf.set_lamports(required - 1);

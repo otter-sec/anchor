@@ -72,7 +72,7 @@ impl SbfInputBuffer {
         bytes.extend_from_slice(&(records.len() as u64).to_le_bytes());
 
         for record in records {
-            while bytes.len() % 8 != 0 {
+            while bytes.len().is_multiple_of(8) {
                 bytes.push(0);
             }
             record_offsets.push(bytes.len());

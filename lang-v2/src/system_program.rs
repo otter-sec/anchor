@@ -307,7 +307,7 @@ pub fn transfer_with_seed<'a>(
     from_owner: &Address,
     lamports: u64,
 ) -> ProgramResult {
-    let seed = checked_seed(&from_seed)?;
+    let seed = checked_seed(from_seed)?;
     let mut data = Vec::with_capacity(52 + seed.len());
     encode_u32(11, &mut data);
     encode_u64(lamports, &mut data);

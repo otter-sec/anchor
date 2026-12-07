@@ -18,7 +18,7 @@ fn declared_constants_preserve_v1_constant_shapes() {
     assert_eq!(constants::constants::QUOTED_PROGRAM_KEY, Pubkey::default());
     assert_eq!(constants::constants::FIXED_BYTES, [1, 2, 3, 4]);
     assert_eq!(constants::constants::FIXED_WORDS, [10, 20, 30]);
-    assert!(constants::constants::ENABLED);
+    const { assert!(constants::constants::ENABLED) };
     assert_eq!(constants::constants::SIGNED, -9);
     assert_eq!(constants::constants::WIDE, u128::MAX);
     assert_eq!(constants::constants::RATIO, 1.25);

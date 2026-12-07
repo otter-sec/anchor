@@ -53,6 +53,7 @@ fn initialize(svm: &mut LiteSVM, payer: &Keypair) -> Pubkey {
     counter
 }
 
+#[allow(clippy::result_large_err)]
 fn call_raw(
     svm: &mut LiteSVM,
     payer: &Keypair,

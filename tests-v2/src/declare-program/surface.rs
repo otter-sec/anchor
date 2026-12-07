@@ -72,10 +72,8 @@ fn declared_surface_deep_nested_accounts_flatten_in_idl_order() {
             middle: surface::accounts::nested::Middle {
                 leaf_signer,
                 leaf_writable,
-            }
-            .into(),
-        }
-        .into(),
+            },
+        },
         payer,
     }
     .to_account_metas(None);
@@ -94,8 +92,7 @@ fn declared_surface_reuses_nested_group_names_only_when_shapes_match() {
         shared: surface::accounts::nested::Shared {
             first_signer,
             first_readonly,
-        }
-        .into(),
+        },
     }
     .to_account_metas(None);
 
@@ -109,8 +106,7 @@ fn declared_surface_reuses_nested_group_names_only_when_shapes_match() {
         shared: surface::accounts::nested::Shared2 {
             second_writable,
             second_signer_writable,
-        }
-        .into(),
+        },
     }
     .to_account_metas(None);
 

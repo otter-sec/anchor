@@ -43,6 +43,7 @@ fn setup() -> (LiteSVM, Keypair) {
     (svm, payer)
 }
 
+#[allow(clippy::result_large_err)]
 fn call_raw(
     svm: &mut LiteSVM,
     payer: &Keypair,

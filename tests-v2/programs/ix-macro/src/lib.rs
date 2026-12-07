@@ -1,3 +1,5 @@
+#![allow(unused_variables)]
+
 use anchor_lang::prelude::*;
 
 declare_id!("Gz3iDiZL332qCU7J2H6yvrXbdeSAeyhUT4Q3ZcLJnb4S");
@@ -15,10 +17,10 @@ pub mod ix_macro {
     ) -> Result<()> {
         let marker = ctx.accounts.marker.address();
         if !anchor_lang::address_eq(marker, &expected_marker) || tag != *b"ixok" {
-            return Err(ProgramError::InvalidInstructionData.into());
+            return Err(ProgramError::InvalidInstructionData);
         }
 
-        let mut out_view = ctx.accounts.out.account().clone();
+        let mut out_view = *ctx.accounts.out.account();
         let data = unsafe { out_view.borrow_unchecked_mut() };
         data[..8].copy_from_slice(&amount.to_le_bytes());
         data[8..12].copy_from_slice(&tag);

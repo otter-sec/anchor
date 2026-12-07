@@ -74,7 +74,7 @@ pub fn build_program(manifest_dir: &str, sbf_out_dir: &str) {
             .get_or_init(|| Mutex::new(HashMap::new()))
             .lock()
             .unwrap();
-        *table
+        table
             .entry(manifest_dir.to_string())
             .or_insert_with(|| Box::leak(Box::new(Once::new())))
     };

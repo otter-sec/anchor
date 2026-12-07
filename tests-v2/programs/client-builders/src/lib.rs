@@ -61,7 +61,7 @@ pub mod client_builders {
     #[discrim = 2]
     pub fn set_with_dynamic_args(ctx: &mut Context<SetValue>, label: [u8; 2]) -> Result<()> {
         if label != *b"ok" {
-            return Err(ProgramError::InvalidInstructionData.into());
+            return Err(ProgramError::InvalidInstructionData);
         }
         ctx.accounts.vault.value = 202;
         Ok(())

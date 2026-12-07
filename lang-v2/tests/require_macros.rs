@@ -5,7 +5,6 @@
 use {
     anchor_lang::{prelude::*, ErrorCode},
     pinocchio::address::Address,
-    solana_program_error::ProgramError,
 };
 
 fn require_neq_hit() -> Result<()> {

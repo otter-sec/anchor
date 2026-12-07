@@ -46,7 +46,7 @@ pub mod token_2022_ext_pausable {
 }
 
 #[derive(Accounts)]
-#[instruction(authority: Address)]
+#[instruction(_authority: Address)]
 pub struct Initialize {
     #[account(mut)]
     pub mint: UncheckedAccount,
