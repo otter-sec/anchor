@@ -46,7 +46,7 @@ macro_rules! define_pod_common {
             pub const MIN: Self = Self(<$native>::MIN.to_le_bytes());
 
             #[inline(always)]
-            pub fn get(&self) -> $native {
+            pub const fn get(&self) -> $native {
                 <$native>::from_le_bytes(self.0)
             }
 
@@ -433,7 +433,7 @@ pub struct PodBool([u8; 1]);
 
 impl PodBool {
     #[inline(always)]
-    pub fn get(&self) -> bool {
+    pub const fn get(&self) -> bool {
         self.0[0] != 0
     }
 }
@@ -468,6 +468,22 @@ impl core::ops::Not for PodBool {
     #[inline(always)]
     fn not(self) -> Self {
         Self::from(!self.get())
+    }
+}
+
+#[cfg(test)]
+mod const_get_tests {
+    use super::{PodBool, PodU64};
+
+    const POD_U64_MAX: u64 = PodU64::MAX.get();
+    const POD_BOOL_TRUE: bool = PodBool([1]).get();
+    const POD_BOOL_NONZERO: bool = PodBool([2]).get();
+
+    #[test]
+    fn pod_getters_are_usable_in_const_expressions() {
+        assert_eq!(POD_U64_MAX, u64::MAX);
+        assert!(POD_BOOL_TRUE);
+        assert!(POD_BOOL_NONZERO);
     }
 }
 impl fmt::Display for PodBool {
