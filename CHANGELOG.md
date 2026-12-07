@@ -22,6 +22,7 @@ The minor version will be incremented upon a breaking change and the patch versi
 ### Fixes
 
 - cli: Honor `--commitment` in `anchor balance` ([#5399](https://github.com/otter-sec/anchor/pull/5399)).
+- docs: Add examples for `anchor address` and `anchor keygen` to the v1 CLI references ([#5390](https://github.com/otter-sec/anchor/pull/5390)).
 - ts: Don't expose a view for an instruction with a writable account nested in a composite accounts group ([#5361](https://github.com/otter-sec/anchor/pull/5361)).
 - ts: Honor non-empty Buffer filters in `SystemAccountsCoder.memcmp()` for nonce accounts ([#5165](https://github.com/otter-sec/anchor/pull/5165)).
 - ts: Bump `toml` to `^5.0.1` to address security advisories in `toml` <= 5.0.0 ([#5237](https://github.com/otter-sec/anchor/pull/5237)).

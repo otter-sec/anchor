@@ -317,6 +317,29 @@ $ <blue>anchor</blue> init <dim>--anchor-version</dim> v2  <dim># Anchor v2 Rust
 
 The v2 templates depend on the `anchor-next` git crates until the v2 release is published.
 
+## Wallet Commands
+
+### `<blue>anchor</blue> keygen`
+
+Generate a disposable local wallet, print its public key, and verify that the keypair can sign for that public key.
+
+```console
+$ <blue>anchor</blue> keygen new <dim>--silent --no-passphrase --outfile</dim> ./example-wallet.json
+$ <blue>anchor</blue> keygen pubkey ./example-wallet.json
+$ <blue>anchor</blue> keygen verify "$(anchor keygen pubkey ./example-wallet.json)" ./example-wallet.json
+```
+
+Keep the keypair file private. The public key is safe to share.
+
+### `<blue>anchor</blue> address`
+
+Print the public key of the configured wallet. Use `--provider.wallet` to read a different keypair file.
+
+```console
+$ <blue>anchor</blue> address
+$ <blue>anchor</blue> address <dim>--provider.wallet</dim> ./example-wallet.json
+```
+
 ## Keys
 
 Program keypair commands.
