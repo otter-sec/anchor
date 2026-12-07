@@ -7562,8 +7562,13 @@ fn address(cfg_override: &ConfigOverride) -> Result<()> {
 fn balance(cfg_override: &ConfigOverride, pubkey: Option<Pubkey>, lamports: bool) -> Result<()> {
     let (cluster_url, wallet_path) = get_cluster_and_wallet(cfg_override)?;
 
-    // Create RPC client
-    let client = RpcClient::new(cluster_url);
+    let commitment =
+        cfg_override
+            .commitment
+            .map_or_else(CommitmentConfig::finalized, |commitment| CommitmentConfig {
+                commitment: commitment.into(),
+            });
+    let client = RpcClient::new_with_commitment(cluster_url, commitment);
 
     // Determine which account to check
     let account_pubkey = if let Some(pubkey) = pubkey {
