@@ -12,6 +12,8 @@ The minor version will be incremented upon a breaking change and the patch versi
 
 ### Features
 
+- lang-v2: Add opt-in `unique` account constraint to reject duplicate addresses across direct fields at validation time ([#5345](https://github.com/otter-sec/anchor/pull/5345)).
+
 ### Fixes
 
 ### Breaking
