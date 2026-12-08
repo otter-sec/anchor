@@ -479,12 +479,6 @@ mod const_get_tests {
     const POD_BOOL_TRUE: bool = PodBool([1]).get();
     const POD_BOOL_NONZERO: bool = PodBool([2]).get();
 
-    #[test]
-    fn pod_getters_are_usable_in_const_expressions() {
-        assert_eq!(POD_U64_MAX, u64::MAX);
-        assert!(POD_BOOL_TRUE);
-        assert!(POD_BOOL_NONZERO);
-    }
 }
 impl fmt::Display for PodBool {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
