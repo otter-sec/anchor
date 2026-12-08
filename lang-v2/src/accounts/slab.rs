@@ -1077,6 +1077,16 @@ where
     }
 }
 
+impl<H, T> AsRef<Self> for Slab<H, T>
+where
+    H: Pod + Zeroable + SlabSchema,
+{
+    #[inline(always)]
+    fn as_ref(&self) -> &Self {
+        self
+    }
+}
+
 impl<H, T> AsRef<AccountView> for Slab<H, T>
 where
     H: Pod + Zeroable + SlabSchema,
