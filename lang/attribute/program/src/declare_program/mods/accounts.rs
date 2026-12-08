@@ -54,7 +54,9 @@ pub fn gen_accounts_mod(idl: &Idl) -> proc_macro2::TokenStream {
                         #try_deserialize
 
                         fn try_deserialize_unchecked(buf: &mut &[u8]) -> anchor_lang::Result<Self> {
-                            let mut data: &[u8] = &buf[#disc.len()..];
+                            let mut data = buf
+                                .get(#disc.len()..)
+                                .ok_or(anchor_lang::error::ErrorCode::AccountDidNotDeserialize)?;
                             AnchorDeserialize::deserialize(&mut data)
                                 .map_err(|_| anchor_lang::error::ErrorCode::AccountDidNotDeserialize.into())
                         }
@@ -78,8 +80,11 @@ pub fn gen_accounts_mod(idl: &Idl) -> proc_macro2::TokenStream {
                             #try_deserialize
 
                             fn try_deserialize_unchecked(buf: &mut &[u8]) -> anchor_lang::Result<Self> {
-                                let data: &[u8] = &buf[#disc.len()..];
-                                Ok(anchor_lang::__private::bytemuck::pod_read_unaligned(data))
+                                let data = buf
+                                    .get(#disc.len()..)
+                                    .ok_or(anchor_lang::error::ErrorCode::AccountDidNotDeserialize)?;
+                                anchor_lang::__private::bytemuck::try_pod_read_unaligned(data)
+                                    .map_err(|_| anchor_lang::error::ErrorCode::AccountDidNotDeserialize.into())
                             }
                         }
 
