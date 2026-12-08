@@ -1087,6 +1087,16 @@ where
     }
 }
 
+impl<H, T> AsMut<Self> for Slab<H, T>
+where
+    H: Pod + Zeroable + SlabSchema,
+{
+    #[inline(always)]
+    fn as_mut(&mut self) -> &mut Self {
+        self
+    }
+}
+
 impl<H, T> AsRef<AccountView> for Slab<H, T>
 where
     H: Pod + Zeroable + SlabSchema,
