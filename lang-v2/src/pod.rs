@@ -478,8 +478,8 @@ mod const_get_tests {
     const POD_U64_MAX: u64 = PodU64::MAX.get();
     const POD_BOOL_TRUE: bool = PodBool([1]).get();
     const POD_BOOL_NONZERO: bool = PodBool([2]).get();
-
 }
+
 impl fmt::Display for PodBool {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.get().fmt(f)
