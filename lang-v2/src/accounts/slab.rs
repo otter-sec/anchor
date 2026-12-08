@@ -3,6 +3,7 @@ use {
     crate::{require, AccountInitialize, AnchorAccount, Discriminator, Id},
     bytemuck::{Pod, Zeroable},
     core::{
+        fmt,
         marker::PhantomData,
         ops::{Deref, DerefMut, Index, IndexMut},
     },
@@ -167,6 +168,20 @@ where
     /// producing UB through a const-provenance pointer.
     is_mutable: bool,
     _tail: PhantomData<T>,
+}
+
+impl<H, T> fmt::Debug for Slab<H, T>
+where
+    H: Pod + Zeroable + SlabSchema + fmt::Debug,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Slab")
+            .field("address", self.view.address())
+            .field("header", &**self)
+            .field("is_mutable", &self.is_mutable)
+            .field("data_len", &self.view.data_len())
+            .finish()
+    }
 }
 
 impl<H, T> Drop for Slab<H, T>
@@ -1149,6 +1164,7 @@ mod tests {
     use {
         super::*,
         crate::{testing::AccountBuffer, AnchorAccount, Discriminator, Owner},
+        alloc::format,
         bytemuck::{Pod, Zeroable},
         solana_program_error::ProgramError,
     };
@@ -1156,7 +1172,7 @@ mod tests {
     const PROGRAM_ID: [u8; 32] = [0x42; 32];
 
     #[repr(C)]
-    #[derive(Clone, Copy, Pod, Zeroable)]
+    #[derive(Clone, Copy, Pod, Zeroable, Debug)]
     struct Counter {
         value: u64,
         _pad: [u8; 8],
@@ -1384,6 +1400,24 @@ mod tests {
         assert_eq!(capacity_for(0, 0, 0), 0);
         assert_eq!(capacity_for(128, 32, 0), 0);
         assert_eq!(capacity_for(10, 32, 0), 0);
+    }
+
+    #[test]
+    fn debug_format_shows_header() {
+        let mut buf = AccountBuffer::<256>::new();
+        setup(&mut buf, false);
+        let view = unsafe { buf.view() };
+
+        let acct = CounterAccount::load(view).unwrap();
+        let rendered = format!("{acct:?}");
+        assert!(
+            rendered.contains("Slab"),
+            "expected type name in {rendered}"
+        );
+        assert!(
+            rendered.contains("42"),
+            "expected header value in {rendered}"
+        );
     }
 }
 
