@@ -13,6 +13,20 @@ use {
     },
 };
 
+/// Creates the LiteSVM environment used by the Anchor v2 program tests.
+pub fn svm() -> LiteSVM {
+    let mut features = LiteSVM::mainnet_feature_set();
+    // FIXME: Remove manual SIMD-0449 activation once the pinned LiteSVM enables it by default.
+    features.activate(
+        &solana_pubkey::pubkey!("ptr9umikaeAS7ZBBp2fsfRhie16F1V2jCKA2y6gXNAK"),
+        0,
+    );
+    LiteSVM::new()
+        .with_feature_set(features)
+        .with_builtins()
+        .with_feature_accounts()
+}
+
 /// Derives a deterministic keypair from a name string.
 pub fn keypair_for(name: &str) -> Keypair {
     let mut seed = [0u8; 32];

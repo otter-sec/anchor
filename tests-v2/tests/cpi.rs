@@ -37,7 +37,7 @@ fn setup() -> (LiteSVM, solana_keypair::Keypair) {
         deploy_str,
     );
 
-    let mut svm = LiteSVM::new();
+    let mut svm = tests_v2::svm();
     svm.add_program_from_file(callee_id(), &deploy_dir.join("callee.so"))
         .expect("failed to load callee program");
     svm.add_program_from_file(caller_id(), &deploy_dir.join("caller.so"))

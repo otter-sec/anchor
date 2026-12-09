@@ -55,7 +55,7 @@ fn setup() -> (LiteSVM, Keypair) {
         deploy_str,
     );
 
-    let mut svm = LiteSVM::new();
+    let mut svm = tests_v2::svm();
     svm.add_program_from_file(spoof_id(), &deploy_dir.join("return_spoof.so"))
         .expect("failed to load return_spoof program");
     svm.add_program_from_file(callee_id(), &deploy_dir.join("return_callee.so"))

@@ -18,10 +18,11 @@ The minor version will be incremented upon a breaking change and the patch versi
 
 ### Breaking
 
-- Anchor v2 removes `AccountLoader` and moves `AccountCursor` to the hidden macro support namespace.
+- Anchor v2 removes `AccountLoader` and `AccountCursor`.
 - Anchor v2 moves `IdlAccountType` out of the root and prelude into the hidden `idl_build` module.
 - `declare_program!` makes its generated `__program` handler stubs private.
 - Anchor SPL v2 removes the `token_2022_cpi` re-export. For raw CPI instructions, depend on `pinocchio-token-2022` directly.
+- Anchor v2 SBF programs use direct account pointers at the entrypoint and require SIMD-0449 on the target runtime.
 - Anchor v2 now uses Pinocchio 0.12. Programs with a direct Pinocchio dependency should upgrade alongside Anchor. Use `AccountView::owned_by` for owner checks. [Pinocchio 0.12 release notes](https://github.com/anza-xyz/pinocchio/releases/tag/pinocchio@v0.12.0)
 
 ## [2.0.0-rc.4] - 2026-11-14

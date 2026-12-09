@@ -1051,7 +1051,9 @@ fn create_program_template_litesvm_test(name: &str, tests_path: &Path) -> Files 
             r#"
 use {{
     anchor_lang::{{accounts::Account, bytemuck, programs::System, Id, Space}},
-    anchor_v2_testing::{{Keypair, Message, Signer, VersionedMessage, VersionedTransaction}},
+    anchor_v2_testing::{{
+        litesvm::LiteSVM, Keypair, Message, Signer, VersionedMessage, VersionedTransaction,
+    }},
 }};
 
 #[test]
@@ -1060,13 +1062,30 @@ fn test_initialize() {{
     let payer = Keypair::new();
     let counter = Keypair::new();
 
-    // `svm()` is `LiteSVM::new()` by default. When this crate is built
-    // with `--features profile` (which `anchor test --profile` and
-    // `anchor debugger` set automatically), it also installs the
-    // register-tracing callback that writes per-test SBF traces under
-    // `target/anchor-v2-profile/`. The cfg switch lives inside
-    // `anchor-v2-testing` so test code stays clean either way.
-    let mut svm = anchor_v2_testing::svm();
+    #[cfg(not(feature = "profile"))]
+    let svm = LiteSVM::new();
+    #[cfg(feature = "profile")]
+    let svm = {{
+        let trace_root = std::env::var_os("ANCHOR_PROFILE_DIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| "target/anchor-v2-profile".into());
+        let test_name = std::thread::current()
+            .name()
+            .unwrap_or("unknown")
+            .replace("::", "__");
+        anchor_v2_testing::svm_with_trace_dir(trace_root.join(test_name))
+    }};
+
+    let mut features = LiteSVM::mainnet_feature_set();
+    // FIXME: Remove manual SIMD-0449 activation once LiteSVM enables it by default.
+    features.activate(
+        &anchor_lang::address!("ptr9umikaeAS7ZBBp2fsfRhie16F1V2jCKA2y6gXNAK"),
+        0,
+    );
+    let mut svm = svm
+        .with_feature_set(features)
+        .with_builtins()
+        .with_feature_accounts();
     let bytes = include_bytes!("../../../target/deploy/{0}.so");
     svm.add_program(program_id, bytes).unwrap();
     svm.airdrop(&payer.pubkey(), 1_000_000_000).unwrap();
