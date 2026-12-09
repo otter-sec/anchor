@@ -425,8 +425,6 @@ To run against a local validator that's already running, pass `<dim>--skip-local
 
 </Callout>
 
-Program logs are streamed to `.anchor/program-logs/<address>.<program-name>.log{:file}` while tests run.
-
 Pass `<dim>--profile</dim>` with Rust/LiteSVM-style tests that enable the generated `profile{:toml}` feature to collect SBF register traces and render flamegraph SVGs under `target/anchor-v2-profile/{:dir}`. Those traces also feed `$ <blue>anchor</blue> debugger` and `$ <blue>anchor</blue> coverage`.
 
 ## `<blue>anchor</blue> program upgrade`
