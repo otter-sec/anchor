@@ -6,7 +6,7 @@
 pub use solana_program_error::ProgramError as Error;
 
 /// The result returned by an Anchor v2 instruction.
-pub type Result<T> = core::result::Result<T, Error>;
+pub type Result<T, E = Error> = core::result::Result<T, E>;
 
 /// The starting point for user-defined error codes.
 pub const ERROR_CODE_OFFSET: u32 = 6000;
