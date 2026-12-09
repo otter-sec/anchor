@@ -201,7 +201,7 @@ test = "yarn run ts-mocha -p ./tsconfig.json -t 1000000 tests/**/*.ts"
   get devnet SOL using the [Web Faucet](https://faucet.solana.com/).
 </Callout>
 
-Run `$ <blue>anchor</blue> deploy` to push the program to the cluster specified in `Anchor.toml{:file}`. The `$ <blue>anchor</blue> test` command also respects this setting.
+Run `$ <blue>anchor</blue> program deploy` to push the program to the cluster specified in `Anchor.toml{:file}`. The `$ <blue>anchor</blue> test` command also respects this setting.
 
 To deploy to mainnet, update the `Anchor.toml{:file}` file to specify the mainnet cluster:
 
@@ -217,7 +217,7 @@ wallet = "~/.config/solana/id.json"
 
 ### Update the program
 
-Solana programs are updated in place by redeploying a new build to the same program ID. After making code changes, run `$ <blue>anchor</blue> build` to produce an updated `.so{:file}` artifact, then `$ <blue>anchor</blue> deploy` to upload it.
+Solana programs are updated in place by redeploying a new build to the same program ID. After making code changes, run `$ <blue>anchor</blue> build` to produce an updated `.so{:file}` artifact, then `$ <blue>anchor</blue> program deploy` to upload it.
 
 </Step>
 <Step>

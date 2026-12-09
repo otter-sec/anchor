@@ -21,6 +21,9 @@ The minor version will be incremented upon a breaking change and the patch versi
 
 ### Fixes
 
+- docs: Add examples for `anchor address` and `anchor keygen` to the v1 CLI references ([#5390](https://github.com/otter-sec/anchor/pull/5390)).
+- ts: Don't expose a view for an instruction with a writable account nested in a composite accounts group ([#5361](https://github.com/otter-sec/anchor/pull/5361)).
+- ts: Honor non-empty Buffer filters in `SystemAccountsCoder.memcmp()` for nonce accounts ([#5165](https://github.com/otter-sec/anchor/pull/5165)).
 - ts: Bump `toml` to `^5.0.1` to address security advisories in `toml` <= 5.0.0 ([#5237](https://github.com/otter-sec/anchor/pull/5237)).
 - cli: Accept an explicit program id or workspace program when parsing `program extend` ([#5220](https://github.com/otter-sec/anchor/pull/5220)).
 - Block mutable aliasing between accounts marked `zero` and `init` ([#4871](https://github.com/otter-sec/anchor/pull/4871)).
@@ -43,6 +46,8 @@ The minor version will be incremented upon a breaking change and the patch versi
 - ts: Cap the decompressed size of on-chain IDLs in `decodeIdlAccount` and `Program.fetchIdl`, and reject IDLs that aren't UTF-8 encoded ([#5226](https://github.com/otter-sec/anchor/pull/5226)).
 - cli: Cap decompressed IDL size at 16 MiB in `anchor legacy-idl fetch`, and return an error instead of panicking when the account's declared IDL length exceeds its data ([#5261](https://github.com/otter-sec/anchor/pull/5261)).
 - ts: Reject truncated fixed-width borsh values instead of decoding them to a smaller number or a different address ([#5321](https://github.com/otter-sec/anchor/pull/5321)).
+- cli: Prevent --final from transferring the upgrade authority to a new pubkey ([#5296](https://github.com/otter-sec/anchor/pull/5296)).
+- lang: Keep the generic parameters of enums in `#[derive(InitSpace)]`, so a generic enum compiles ([#5377](https://github.com/otter-sec/anchor/pull/5377)).
 
 ### Breaking
 
