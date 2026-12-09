@@ -8,11 +8,11 @@
 extern crate alloc;
 
 pub use mpl_token_metadata;
-
 use {
     anchor_lang::{
-        idl_build::IdlAccountType, require, AccountDeserialize, AnchorAccount, CpiContext,
-        CpiHandle, CpiHandleMut, Id, Result, ToCpiAccounts,
+        idl_build::IdlAccountType, require, AccountAddress, AccountDeserialize, AnchorAccount,
+        CpiContext, CpiHandle, CpiHandleMut, GetAddress, GetOptionalAddress, Id, Result,
+        ToCpiAccounts,
     },
     borsh::BorshDeserialize,
     core::ops::Deref,
@@ -844,6 +844,20 @@ impl AnchorAccount for MetadataAccount {
     }
 }
 
+impl GetOptionalAddress for MetadataAccount {
+    #[inline(always)]
+    fn get_optional_address(&self) -> Option<&'_ Pubkey> {
+        Some(self.account_address())
+    }
+}
+
+impl GetAddress for MetadataAccount {
+    #[inline(always)]
+    fn get_address(&self) -> &'_ Pubkey {
+        self.account_address()
+    }
+}
+
 impl Deref for MetadataAccount {
     type Target = mpl_token_metadata::accounts::Metadata;
 
@@ -901,6 +915,20 @@ impl AnchorAccount for MasterEditionAccount {
         self.view
             .as_ref()
             .expect("metadata account loaded without AccountView")
+    }
+}
+
+impl GetOptionalAddress for MasterEditionAccount {
+    #[inline(always)]
+    fn get_optional_address(&self) -> Option<&'_ Pubkey> {
+        Some(self.account_address())
+    }
+}
+
+impl GetAddress for MasterEditionAccount {
+    #[inline(always)]
+    fn get_address(&self) -> &'_ Pubkey {
+        self.account_address()
     }
 }
 
@@ -1018,6 +1046,20 @@ impl AnchorAccount for TokenRecordAccount {
         self.view
             .as_ref()
             .expect("metadata account loaded without AccountView")
+    }
+}
+
+impl GetOptionalAddress for TokenRecordAccount {
+    #[inline(always)]
+    fn get_optional_address(&self) -> Option<&'_ Pubkey> {
+        Some(self.account_address())
+    }
+}
+
+impl GetAddress for TokenRecordAccount {
+    #[inline(always)]
+    fn get_address(&self) -> &'_ Pubkey {
+        self.account_address()
     }
 }
 

@@ -7,15 +7,22 @@
 //!
 //! # Usage
 //!
-//! ```ignore
-//! use anchor_lang::prelude::InterfaceAccount;
-//! use anchor_spl::token_interface::{Mint, TokenAccount};
+//! The `token::authority` check accepts an optional account as its expected
+//! address. If `owner` is absent, validation returns
+//! [`ConstraintAccountIsNone`](anchor_lang::ErrorCode::ConstraintAccountIsNone).
+//!
+//! ```
+//! use anchor_lang::prelude::*;
+//! use anchor_spl::{token, token_interface::{Mint, TokenAccount}};
+//! # declare_id!("11111111111111111111111111111111");
+//! # fn main() {}
 //!
 //! #[derive(Accounts)]
 //! pub struct MyAccounts {
 //!     #[account(token::mint = mint, token::authority = owner)]
 //!     pub token_account: InterfaceAccount<TokenAccount>,
 //!     pub mint: InterfaceAccount<Mint>,
+//!     pub owner: Option<Signer>,
 //! }
 //! ```
 
@@ -27,7 +34,8 @@ use {
     anchor_lang::{
         accounts::{InterfaceAccount, SlabInit, SlabSchema},
         programs::{Token, Token2022 as Token2022Program},
-        require, require_eq, AccountConstraint, AnchorAccount, Id, Ids,
+        require, require_eq, AccountConstraint, AnchorAccount, ErrorCode, GetOptionalAddress, Id,
+        Ids,
     },
     bytemuck::{Pod, Zeroable},
     core::ops::Deref,
@@ -42,7 +50,6 @@ use {
         pod::{PodAccount, PodMint},
     },
 };
-
 // ---------------------------------------------------------------------------
 // Interface<T> — transparent wrapper that changes validation to accept both
 // Token and Token-2022 program ownership.
@@ -474,13 +481,14 @@ fn initialize_mint_extensions(
 // Constraint impls — token::* on InterfaceAccount<TokenAccount>
 // ---------------------------------------------------------------------------
 
-impl AccountConstraint<InterfaceAccount<TokenAccount>> for crate::token::MintConstraint {
-    type Value = Address;
+impl<T: GetOptionalAddress> AccountConstraint<InterfaceAccount<TokenAccount>, T>
+    for crate::token::MintConstraint
+{
     #[inline(always)]
-    fn check(
-        account: &InterfaceAccount<TokenAccount>,
-        expected: &Address,
-    ) -> Result<(), ProgramError> {
+    fn check(account: &InterfaceAccount<TokenAccount>, expected: T) -> Result<(), ProgramError> {
+        let expected = expected
+            .get_optional_address()
+            .ok_or(ErrorCode::ConstraintAccountIsNone)?;
         require!(
             anchor_lang::address_eq(account.mint(), expected),
             ProgramError::InvalidAccountData
@@ -489,13 +497,14 @@ impl AccountConstraint<InterfaceAccount<TokenAccount>> for crate::token::MintCon
     }
 }
 
-impl AccountConstraint<InterfaceAccount<TokenAccount>> for crate::token::AuthorityConstraint {
-    type Value = Address;
+impl<T: GetOptionalAddress> AccountConstraint<InterfaceAccount<TokenAccount>, T>
+    for crate::token::AuthorityConstraint
+{
     #[inline(always)]
-    fn check(
-        account: &InterfaceAccount<TokenAccount>,
-        expected: &Address,
-    ) -> Result<(), ProgramError> {
+    fn check(account: &InterfaceAccount<TokenAccount>, expected: T) -> Result<(), ProgramError> {
+        let expected = expected
+            .get_optional_address()
+            .ok_or(ErrorCode::ConstraintAccountIsNone)?;
         require!(
             anchor_lang::address_eq(account.owner(), expected),
             ProgramError::InvalidAccountData
@@ -504,13 +513,14 @@ impl AccountConstraint<InterfaceAccount<TokenAccount>> for crate::token::Authori
     }
 }
 
-impl AccountConstraint<InterfaceAccount<TokenAccount>> for crate::token::TokenProgramConstraint {
-    type Value = Address;
+impl<T: GetOptionalAddress> AccountConstraint<InterfaceAccount<TokenAccount>, T>
+    for crate::token::TokenProgramConstraint
+{
     #[inline(always)]
-    fn check(
-        account: &InterfaceAccount<TokenAccount>,
-        expected: &Address,
-    ) -> Result<(), ProgramError> {
+    fn check(account: &InterfaceAccount<TokenAccount>, expected: T) -> Result<(), ProgramError> {
+        let expected = expected
+            .get_optional_address()
+            .ok_or(ErrorCode::ConstraintAccountIsNone)?;
         require!(
             AsRef::<AccountView>::as_ref(account).owned_by(expected),
             ProgramError::IllegalOwner
@@ -523,10 +533,14 @@ impl AccountConstraint<InterfaceAccount<TokenAccount>> for crate::token::TokenPr
 // Constraint impls — mint::* on InterfaceAccount<Mint>
 // ---------------------------------------------------------------------------
 
-impl AccountConstraint<InterfaceAccount<Mint>> for crate::mint::AuthorityConstraint {
-    type Value = Address;
+impl<T: GetOptionalAddress> AccountConstraint<InterfaceAccount<Mint>, T>
+    for crate::mint::AuthorityConstraint
+{
     #[inline(always)]
-    fn check(account: &InterfaceAccount<Mint>, expected: &Address) -> Result<(), ProgramError> {
+    fn check(account: &InterfaceAccount<Mint>, expected: T) -> Result<(), ProgramError> {
+        let expected = expected
+            .get_optional_address()
+            .ok_or(ErrorCode::ConstraintAccountIsNone)?;
         require_eq!(
             account.mint_authority(),
             Some(expected),
@@ -536,10 +550,14 @@ impl AccountConstraint<InterfaceAccount<Mint>> for crate::mint::AuthorityConstra
     }
 }
 
-impl AccountConstraint<InterfaceAccount<Mint>> for crate::mint::FreezeAuthorityConstraint {
-    type Value = Address;
+impl<T: GetOptionalAddress> AccountConstraint<InterfaceAccount<Mint>, T>
+    for crate::mint::FreezeAuthorityConstraint
+{
     #[inline(always)]
-    fn check(account: &InterfaceAccount<Mint>, expected: &Address) -> Result<(), ProgramError> {
+    fn check(account: &InterfaceAccount<Mint>, expected: T) -> Result<(), ProgramError> {
+        let expected = expected
+            .get_optional_address()
+            .ok_or(ErrorCode::ConstraintAccountIsNone)?;
         require_eq!(
             account.freeze_authority(),
             Some(expected),
@@ -549,23 +567,26 @@ impl AccountConstraint<InterfaceAccount<Mint>> for crate::mint::FreezeAuthorityC
     }
 }
 
-impl AccountConstraint<InterfaceAccount<Mint>> for crate::mint::DecimalsConstraint {
-    type Value = u8;
+impl AccountConstraint<InterfaceAccount<Mint>, u8> for crate::mint::DecimalsConstraint {
     #[inline(always)]
-    fn check(account: &InterfaceAccount<Mint>, expected: &u8) -> Result<(), ProgramError> {
+    fn check(account: &InterfaceAccount<Mint>, expected: u8) -> Result<(), ProgramError> {
         require_eq!(
             account.decimals(),
-            *expected,
+            expected,
             ProgramError::InvalidAccountData
         );
         Ok(())
     }
 }
 
-impl AccountConstraint<InterfaceAccount<Mint>> for crate::mint::TokenProgramConstraint {
-    type Value = Address;
+impl<T: GetOptionalAddress> AccountConstraint<InterfaceAccount<Mint>, T>
+    for crate::mint::TokenProgramConstraint
+{
     #[inline(always)]
-    fn check(account: &InterfaceAccount<Mint>, expected: &Address) -> Result<(), ProgramError> {
+    fn check(account: &InterfaceAccount<Mint>, expected: T) -> Result<(), ProgramError> {
+        let expected = expected
+            .get_optional_address()
+            .ok_or(ErrorCode::ConstraintAccountIsNone)?;
         require!(
             AsRef::<AccountView>::as_ref(account).owned_by(expected),
             ProgramError::IllegalOwner
@@ -576,13 +597,12 @@ impl AccountConstraint<InterfaceAccount<Mint>> for crate::mint::TokenProgramCons
 
 macro_rules! impl_mint_extension_constraint {
     ($constraint:ty, $ext:ty, $field:ident) => {
-        impl AccountConstraint<InterfaceAccount<Mint>> for $constraint {
-            type Value = Address;
+        impl<T: GetOptionalAddress> AccountConstraint<InterfaceAccount<Mint>, T> for $constraint {
             #[inline(always)]
-            fn check(
-                account: &InterfaceAccount<Mint>,
-                expected: &Address,
-            ) -> Result<(), ProgramError> {
+            fn check(account: &InterfaceAccount<Mint>, expected: T) -> Result<(), ProgramError> {
+                let expected = expected
+                    .get_optional_address()
+                    .ok_or(ErrorCode::ConstraintAccountIsNone)?;
                 let ext = account.get_extension::<$ext>()?;
                 require_eq!(
                     crate::extensions::optional_address(&ext.$field),

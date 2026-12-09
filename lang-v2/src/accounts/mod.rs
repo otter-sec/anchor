@@ -19,7 +19,7 @@ pub use {
     slab::Slab,
     slab_hooks::{SlabInit, SlabSchema},
     system_account::SystemAccount,
-    sysvar::{SysvarInstructions, Sysvar, SysvarId, SysvarLoad},
+    sysvar::{Sysvar, SysvarId, SysvarInstructions, SysvarLoad},
     unchecked_account::UncheckedAccount,
 };
 #[doc(hidden)]
@@ -69,6 +69,18 @@ macro_rules! view_wrapper_traits {
             #[inline(always)]
             fn as_ref(&self) -> &pinocchio::account::AccountView {
                 &self.view
+            }
+        }
+        impl crate::traits::GetOptionalAddress for $Type {
+            #[inline(always)]
+            fn get_optional_address(&self) -> Option<&'_ pinocchio::address::Address> {
+                Some(self.view.address())
+            }
+        }
+        impl crate::traits::GetAddress for $Type {
+            #[inline(always)]
+            fn get_address(&self) -> &'_ pinocchio::address::Address {
+                self.view.address()
             }
         }
         impl crate::LamportsMutable for $Type {}

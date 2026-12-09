@@ -219,9 +219,8 @@ pub fn parse_account_attrs(attrs: &[Attribute]) -> syn::Result<AccountAttrs> {
                         return Err(syn::Error::new(
                             ident.span(),
                             "`dup` is not supported: `Signer`, `SystemAccount`, \
-                             `UncheckedAccount`, and `Program` accounts may alias without \
-                             it, and data accounts reject conflicting borrows of an alias \
-                             at load time",
+                             `UncheckedAccount`, and `Program` accounts may alias without it, and \
+                             data accounts reject conflicting borrows of an alias at load time",
                         ));
                     }
                     "update" => {
@@ -764,39 +763,11 @@ fn expr_root_ident(expr: &Expr) -> Option<Ident> {
     }
 }
 
-fn expr_root_known_field_ident(expr: &Expr, field_names: &[String]) -> Option<Ident> {
-    let ident = expr_root_ident(expr)?;
-    field_names
-        .iter()
-        .any(|field_name| field_name == &ident.to_string())
-        .then_some(ident)
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum BuiltinConstraintValueKind {
-    Address,
-    Direct,
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum BuiltinInitParamValueKind {
     AccountView,
     Direct,
     Address,
-}
-
-fn builtin_constraint_value_kind(
-    namespace: &str,
-    raw_key: &str,
-) -> Option<BuiltinConstraintValueKind> {
-    match (namespace, raw_key) {
-        ("mint", "authority" | "freeze_authority" | "token_program")
-        | ("token", "mint" | "authority" | "token_program")
-        | ("associated_token", "mint" | "authority" | "token_program")
-        | ("extensions", _) => Some(BuiltinConstraintValueKind::Address),
-        ("mint", "decimals") => Some(BuiltinConstraintValueKind::Direct),
-        _ => None,
-    }
 }
 
 fn builtin_init_param_value_kind(
@@ -814,78 +785,12 @@ fn builtin_init_param_value_kind(
     }
 }
 
-fn render_constraint_value_expr(
-    expr: &Expr,
-    field_names: &[String],
-    exit_context: bool,
-) -> TokenStream2 {
-    if exit_context && expr_root_known_field_ident(expr, field_names).is_some() {
-        quote! { self.#expr }
-    } else {
-        quote! { #expr }
-    }
-}
-
 fn field_is_optional(field_summaries: &[FieldSummary], ident: &Ident) -> bool {
     field_summaries
         .iter()
         .find(|summary| summary.name == *ident)
         .and_then(|summary| extract_option_inner(&summary.ty))
         .is_some()
-}
-
-fn emit_constraint_expected_binding(
-    _namespace: &Ident,
-    _key: &Ident,
-    nc: &NamespacedConstraint,
-    field_names: &[String],
-    field_summaries: &[FieldSummary],
-    exit_context: bool,
-) -> (TokenStream2, TokenStream2) {
-    let value = &nc.value;
-    let value_expr = render_constraint_value_expr(value, field_names, exit_context);
-
-    match builtin_constraint_value_kind(&nc.namespace, &nc.raw_key) {
-        Some(BuiltinConstraintValueKind::Address) => {
-            let expected_value =
-                if let Some(field_ident) = expr_as_known_field_ident(value, field_names) {
-                    if field_is_optional(field_summaries, &field_ident) {
-                        quote! {
-                            match (#value_expr).as_ref() {
-                                Some(__anchor_account) => *__anchor_account.account().address(),
-                                None => {
-                                    return Err(
-                                        anchor_lang::ErrorCode::ConstraintAccountIsNone.into()
-                                    );
-                                }
-                            }
-                        }
-                    } else {
-                        quote! { *anchor_lang::AccountAddress::account_address(&(#value_expr)) }
-                    }
-                } else {
-                    quote! { core::convert::Into::<anchor_lang::Address>::into(#value_expr) }
-                };
-            (
-                quote! {
-                    let __anchor_expected = #expected_value;
-                },
-                quote! { &__anchor_expected },
-            )
-        }
-        Some(BuiltinConstraintValueKind::Direct) => (
-            quote! { let __anchor_expected = &(#value_expr); },
-            quote! { __anchor_expected },
-        ),
-        None if expr_as_known_field_ident(value, field_names).is_some() => (
-            quote! { let __anchor_expected = AsRef::as_ref(&(#value_expr)); },
-            quote! { __anchor_expected },
-        ),
-        None => (
-            quote! { let __anchor_expected = &(#value_expr); },
-            quote! { __anchor_expected },
-        ),
-    }
 }
 
 fn validate_init_constraint_refs(
@@ -1141,7 +1046,8 @@ fn validate_associated_token_init_refs(
             return Err(syn::Error::new(
                 ident.span(),
                 format!(
-                    "`associated_token` constraints cannot reference optional account `{ident}` during init"
+                    "`associated_token` constraints cannot reference optional account `{ident}` \
+                     during init"
                 ),
             ));
         }
@@ -1160,7 +1066,6 @@ fn validate_associated_token_init_refs(
 fn wrap_init_body_with_constraints(
     field_ty: &Type,
     attrs: &AccountAttrs,
-    field_names: &[String],
     init_body: &TokenStream2,
 ) -> TokenStream2 {
     let init_calls: Vec<TokenStream2> = attrs
@@ -1171,14 +1076,9 @@ fn wrap_init_body_with_constraints(
             let ns = syn::Ident::new(&nc.namespace, proc_macro2::Span::call_site());
             let key = syn::Ident::new(&nc.key, proc_macro2::Span::call_site());
             let value = &nc.value;
-            let expected = if expr_as_known_field_ident(value, field_names).is_some() {
-                quote! { AsRef::as_ref(&#value) }
-            } else {
-                quote! { &#value }
-            };
             quote! {
-                <#ns::#key as anchor_lang::AccountConstraint<_>>::init(
-                    &mut __init, #expected,
+                <#ns::#key as anchor_lang::AccountConstraint<_, _>>::init(
+                    &mut __init, #value,
                 )?;
             }
         })
@@ -1664,10 +1564,7 @@ fn reject_optional_sibling_seeds(
 ) -> syn::Result<()> {
     for seed in seeds {
         let Expr::Path(ep) = seed else { continue };
-        if ep.qself.is_some()
-            || ep.path.leading_colon.is_some()
-            || ep.path.segments.len() != 1
-        {
+        if ep.qself.is_some() || ep.path.leading_colon.is_some() || ep.path.segments.len() != 1 {
             continue;
         }
         let seg = &ep.path.segments[0];
@@ -1681,8 +1578,8 @@ fn reject_optional_sibling_seeds(
         {
             return Err(syn::Error::new(
                 ident.span(),
-                "optional account fields cannot be used as PDA seeds; \
-                 use a non-optional account for seed derivation",
+                "optional account fields cannot be used as PDA seeds; use a non-optional account \
+                 for seed derivation",
             ));
         }
     }
@@ -2370,7 +2267,13 @@ pub fn parse_field(
     ix_arg_names: &[String],
     field_summaries: &[FieldSummary],
 ) -> syn::Result<AccountField> {
+    let field_idents = field_summaries.iter().map(|f| &f.name).collect::<Vec<_>>();
     let field_name = field.ident.as_ref().expect("named field");
+    let field_idents_without_field = field_idents
+        .iter()
+        .filter(|i| *field_name != i.to_string())
+        .copied()
+        .collect::<Vec<_>>();
     let field_ty = &field.ty;
     validate_init_constraint_refs(field_name, attrs, field_names, field_summaries)?;
     if attrs.close.is_some() && !attrs.is_mut {
@@ -2576,13 +2479,13 @@ pub fn parse_field(
                 )?
             };
             let init_body_with_constraints =
-                wrap_init_body_with_constraints(inner_ty, &attrs, field_names, &init_body);
+                wrap_init_body_with_constraints(inner_ty, &attrs, &init_body);
             quote! { Some({ #init_body_with_constraints }) }
         } else if attrs.is_init_if_needed {
             let init_body = if let Some(ref at) = associated_token {
                 emit_associated_token_init_body(
                     inner_ty,
-                    &attrs,
+                    attrs,
                     at,
                     field_offsets,
                     field_names,
@@ -2593,14 +2496,14 @@ pub fn parse_field(
                 emit_init_body(
                     field_name,
                     inner_ty,
-                    &attrs,
+                    attrs,
                     field_names,
                     field_summaries,
                     true,
                 )?
             };
             let init_body_with_constraints =
-                wrap_init_body_with_constraints(inner_ty, &attrs, field_names, &init_body);
+                wrap_init_body_with_constraints(inner_ty, attrs, &init_body);
             quote! {
                 if !__target.owned_by(&anchor_lang::programs::System::id()) {
                     #init_if_needed_reuse_validation
@@ -2683,7 +2586,7 @@ pub fn parse_field(
             )?
         };
         let init_body_with_constraints =
-            wrap_init_body_with_constraints(field_ty, &attrs, field_names, &init_body);
+            wrap_init_body_with_constraints(field_ty, &attrs, &init_body);
         deferred_load = Some(quote! {
             let mut #field_name: #field_ty = {
                 let __target = __views[#offset_expr];
@@ -2713,7 +2616,7 @@ pub fn parse_field(
             )?
         };
         let init_body_with_constraints =
-            wrap_init_body_with_constraints(field_ty, &attrs, field_names, &init_body);
+            wrap_init_body_with_constraints(field_ty, &attrs, &init_body);
         let existed = init_if_needed_existed.as_ref().unwrap();
         deferred_load = Some(quote! {
             let #existed = {
@@ -3116,7 +3019,7 @@ pub fn parse_field(
     //   | `init, ns::k = v` (runtime-only ns)           | `init` (inside create) |
     //   | `init_if_needed, ns::k = v` (runtime-only ns) | `init` + `check`       |
     //   |     (init runs only on the create branch)     |                        |
-    //   | `init_if_needed, ns::k = v` (built-in ns)     | `check` (exist branch) |
+    //   | `init_if_needed, ns::k = v` (mint/token/extensions) | `check` (both branches) |
     //   | `ns::k = v` (non-init)                        | `check`                |
     //   | `init, ns::k = v` (built-in ns)               | skipped — Params path  |
     //
@@ -3125,9 +3028,8 @@ pub fn parse_field(
     // actual creation. Only `check` and `update` emit out here in the
     // constraint phase.
     //
-    // Field refs thread through `AsRef::as_ref` so the call-site's
-    // `V` is inferred from the `AccountConstraint::Value` associated
-    // type. Literals / expressions pass through verbatim.
+    // Pass the RHS expression directly. During validation, field names
+    // borrow the account wrappers. For update and exit they borrow mutably.
     for nc in &attrs.namespaced {
         if nc.namespace == "associated_token" {
             continue;
@@ -3139,51 +3041,45 @@ pub fn parse_field(
         // specific marker module.
         let ns = syn::Ident::new(&nc.namespace, proc_macro2::Span::call_site());
         let key = syn::Ident::new(&nc.key, proc_macro2::Span::call_site());
-        let (expected_binding, expected_arg) =
-            emit_constraint_expected_binding(&ns, &key, nc, field_names, field_summaries, false);
 
+        let value = &nc.value;
         if nc.is_update {
             let update_target = if is_optional {
                 quote! { #field_name }
             } else {
-                quote! { &mut self.#field_name }
+                quote! { &mut *#field_name }
             };
-            let (update_expected_binding, update_expected_arg) =
-                emit_constraint_expected_binding(&ns, &key, nc, field_names, field_summaries, true);
             // `update(...)` runs after validation + access-control.
             updates.push(quote! {
                 {
-                    #update_expected_binding
-                    <#ns::#key as anchor_lang::AccountConstraint<_>>::update(
-                        #update_target, #update_expected_arg,
+                    let Self { #(#field_idents_without_field: ref mut #field_idents_without_field,)* .. } = self;
+                    <#ns::#key as anchor_lang::AccountConstraint<_, _>>::update(
+                        #update_target, #value,
                     )?;
                 }
             });
-            continue;
-        }
-
-        // `check` fires for:
-        //   - non-init fields,
-        //   - init_if_needed fields (both runtime-only and built-in,
-        //     covering the already-exists branch where the Params path
-        //     never ran, and redundantly on the create branch after
-        //     init already stamped the state).
-        //
-        // Pure `init` fields do not emit `check`: runtime-only got
-        // `init` via `wrap_init_body_with_constraints`, built-in was
-        // handled by `AccountInitialize::Params`, and the values are
-        // authoritative by construction.
-        if !attrs.is_init {
+        } else if !attrs.is_init {
+            // `check` fires for:
+            //   - non-init fields,
+            //   - init_if_needed fields (both runtime-only and built-in,
+            //     covering the already-exists branch where the Params path
+            //     never ran, and redundantly on the create branch after
+            //     init already stamped the state).
+            //
+            // Pure `init` fields do not emit `check`: runtime-only got
+            // `init` via `wrap_init_body_with_constraints`, built-in was
+            // handled by `AccountInitialize::Params`, and the values are
+            // authoritative by construction.
             let check_target = if is_optional {
-                quote! { &*#field_name }
+                quote! { *#field_name }
             } else {
-                quote! { &#field_name }
+                quote! { #field_name }
             };
             constraints.push(quote! {
                 {
-                    #expected_binding
-                    <#ns::#key as anchor_lang::AccountConstraint<_>>::check(
-                        #check_target, #expected_arg,
+                    #(let #field_idents = &#field_idents;)*
+                    <#ns::#key as anchor_lang::AccountConstraint<_, _>>::check(
+                        #check_target, #value,
                     )?;
                 }
             });
@@ -3218,13 +3114,7 @@ pub fn parse_field(
         });
     }
 
-    // Namespaced constraint exits: emit `AccountConstraint::exit` calls
-    // for every namespaced constraint in source order, routed through
-    // `self.<field>` so they run in `exit_accounts()` context. Field-ref
-    // RHS values are rewritten from bare `sibling` → `self.sibling`;
-    // literal / expression values pass through unchanged (callers that
-    // need self-qualified expression exits should spell the path in
-    // full).
+    // Emit exit hooks in source order for the namespaces that use them.
     let constraint_exits: Vec<TokenStream2> = attrs
         .namespaced
         .iter()
@@ -3232,13 +3122,12 @@ pub fn parse_field(
         .map(|nc| {
             let ns = syn::Ident::new(&nc.namespace, proc_macro2::Span::call_site());
             let key = syn::Ident::new(&nc.key, proc_macro2::Span::call_site());
-            let (expected_binding, expected_arg) =
-                emit_constraint_expected_binding(&ns, &key, nc, field_names, field_summaries, true);
+            let value = &nc.value;
             quote! {
                 {
-                    #expected_binding
-                    <#ns::#key as anchor_lang::AccountConstraint<_>>::exit(
-                        &mut self.#field_name, #expected_arg,
+                    let Self { #(#field_idents: ref mut #field_idents),*} = self;
+                    <#ns::#key as anchor_lang::AccountConstraint<_, _>>::exit(
+                        &mut *#field_name, #value
                     )?;
                 }
             }
@@ -3258,10 +3147,13 @@ pub fn parse_field(
         });
         Some(quote! {
             #(#constraint_exits)*
-            anchor_lang::AccountClose::close(
-                &mut self.#field_name,
-                *self.#close_target.account(),
-            )?;
+            {
+                let Self { #(#field_idents: ref mut #field_idents),*} = self;
+                anchor_lang::AccountClose::close(
+                    #field_name,
+                    *self.#close_target.account(),
+                )?;
+            }
         })
     } else if attrs.is_mut {
         Some(quote! {
@@ -3327,8 +3219,8 @@ pub fn parse_field(
             })
         };
         let exit = exit.map(|e| {
-            // `e` was built against `self.#field_name` (e.g.
-            // `AnchorAccount::exit(&mut self.#field_name)`). For optional
+            // `e` was built against `#field_name` (e.g.
+            // `AnchorAccount::exit(&mut *#field_name)`). For optional
             // fields we rebuild with the unwrapped inner so the trait call
             // dispatches on `T`, not `Option<T>`.
             let _ = e; // silence unused (shape decided below)
@@ -3342,19 +3234,16 @@ pub fn parse_field(
                 .map(|nc| {
                     let ns = syn::Ident::new(&nc.namespace, proc_macro2::Span::call_site());
                     let key = syn::Ident::new(&nc.key, proc_macro2::Span::call_site());
-                    let (expected_binding, expected_arg) = emit_constraint_expected_binding(
-                        &ns,
-                        &key,
-                        nc,
-                        field_names,
-                        field_summaries,
-                        true,
-                    );
+                    let value = &nc.value;
                     quote! {
                         {
-                            #expected_binding
-                            <#ns::#key as anchor_lang::AccountConstraint<_>>::exit(
-                                __inner, #expected_arg,
+                            let __arg = {
+                                let Self { #(#field_idents_without_field: ref mut #field_idents_without_field,)* .. } = self;
+                                let #field_name = &mut *__inner;
+                                #value
+                            };
+                            <#ns::#key as anchor_lang::AccountConstraint<_, _>>::exit(
+                                __inner, __arg,
                             )?;
                         }
                     }
@@ -3698,13 +3587,8 @@ mod tests {
         )];
         let parsed = parse_account_attrs(&attrs).expect("built-in init namespace should parse");
         let init_body = quote::quote! { __init_body()? };
-        let field_names = vec!["mint_authority".to_string()];
-        let wrapped = wrap_init_body_with_constraints(
-            &syn::parse_quote!(Account<Data>),
-            &parsed,
-            &field_names,
-            &init_body,
-        );
+        let wrapped =
+            wrap_init_body_with_constraints(&syn::parse_quote!(Account<Data>), &parsed, &init_body);
 
         assert_eq!(wrapped.to_string(), init_body.to_string());
     }
@@ -3805,18 +3689,6 @@ mod tests {
     }
 
     #[test]
-    fn extensions_constraint_values_use_address_kind() {
-        assert!(matches!(
-            builtin_constraint_value_kind("extensions", "metadata_pointer_authority"),
-            Some(BuiltinConstraintValueKind::Address)
-        ));
-        assert!(matches!(
-            builtin_constraint_value_kind("extensions", "permanent_delegate_delegate"),
-            Some(BuiltinConstraintValueKind::Address)
-        ));
-    }
-
-    #[test]
     fn extension_pointer_may_not_reference_the_mint_being_initialized() {
         use syn::parse::Parser;
 
@@ -3871,7 +3743,8 @@ mod tests {
         };
         assert!(
             err.to_string().contains(
-                "`extensions::metadata_pointer_metadata_address` cannot reference `mint` while that account is still being initialized"
+                "`extensions::metadata_pointer_metadata_address` cannot reference `mint` while \
+                 that account is still being initialized"
             ),
             "unexpected error: {err}"
         );
@@ -3932,34 +3805,10 @@ mod tests {
         };
         assert!(
             err.to_string().contains(
-                "`extensions::metadata_pointer_authority` cannot reference `mint` while that account is still being initialized"
+                "`extensions::metadata_pointer_authority` cannot reference `mint` while that \
+                 account is still being initialized"
             ),
             "unexpected error: {err}"
-        );
-    }
-
-    #[test]
-    fn runtime_only_init_namespaces_use_as_ref_for_field_refs() {
-        let attrs: Vec<Attribute> = vec![syn::parse_quote!(
-            #[account(init, payer = payer, custom::foo = authority)]
-        )];
-        let parsed = parse_account_attrs(&attrs).expect("runtime-only init namespace should parse");
-        let field_names = vec!["authority".to_string()];
-        let wrapped = wrap_init_body_with_constraints(
-            &syn::parse_quote!(Account<Data>),
-            &parsed,
-            &field_names,
-            &quote::quote! { __init_body()? },
-        )
-        .to_string();
-
-        assert!(
-            wrapped.contains("AsRef :: as_ref (& authority)"),
-            "expected field-ref coercion via AsRef, got: {wrapped}"
-        );
-        assert!(
-            !wrapped.contains("AccountAddress :: account_address"),
-            "unexpected account-address coercion in runtime-only init hook: {wrapped}"
         );
     }
 

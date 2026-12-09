@@ -104,11 +104,9 @@ pub mod counter_ns {
     /// of `init_if_needed`).
     pub struct InitValueConstraint;
 
-    impl AccountConstraint<BorshAccount<Counter>> for InitValueConstraint {
-        type Value = u64;
-
-        fn init(account: &mut BorshAccount<Counter>, value: &u64) -> Result<(), ProgramError> {
-            account.value = *value;
+    impl AccountConstraint<BorshAccount<Counter>, u64> for InitValueConstraint {
+        fn init(account: &mut BorshAccount<Counter>, value: u64) -> Result<(), ProgramError> {
+            account.value = value;
             Ok(())
         }
     }
@@ -116,11 +114,9 @@ pub mod counter_ns {
     /// `counter_ns::min_value = N` — asserts `counter.value >= N`.
     pub struct MinValueConstraint;
 
-    impl AccountConstraint<BorshAccount<Counter>> for MinValueConstraint {
-        type Value = u64;
-
-        fn check(account: &BorshAccount<Counter>, min: &u64) -> Result<(), ProgramError> {
-            if account.value < *min {
+    impl AccountConstraint<BorshAccount<Counter>, u64> for MinValueConstraint {
+        fn check(account: &BorshAccount<Counter>, min: u64) -> Result<(), ProgramError> {
+            if account.value < min {
                 return Err(ProgramError::InvalidAccountData);
             }
             Ok(())
@@ -131,11 +127,9 @@ pub mod counter_ns {
     /// Emitted only when paired with the `update(...)` wrapper.
     pub struct SetValueConstraint;
 
-    impl AccountConstraint<BorshAccount<Counter>> for SetValueConstraint {
-        type Value = u64;
-
-        fn update(account: &mut BorshAccount<Counter>, value: &u64) -> Result<(), ProgramError> {
-            account.value = *value;
+    impl AccountConstraint<BorshAccount<Counter>, u64> for SetValueConstraint {
+        fn update(account: &mut BorshAccount<Counter>, value: u64) -> Result<(), ProgramError> {
+            account.value = value;
             Ok(())
         }
     }
@@ -145,11 +139,9 @@ pub mod counter_ns {
     /// instructions, so a handler that errors must NOT see the bump.
     pub struct BumpOnExitConstraint;
 
-    impl AccountConstraint<BorshAccount<Counter>> for BumpOnExitConstraint {
-        type Value = u64;
-
-        fn exit(account: &mut BorshAccount<Counter>, bump: &u64) -> Result<(), ProgramError> {
-            account.value = account.value.saturating_add(*bump);
+    impl AccountConstraint<BorshAccount<Counter>, u64> for BumpOnExitConstraint {
+        fn exit(account: &mut BorshAccount<Counter>, bump: u64) -> Result<(), ProgramError> {
+            account.value = account.value.saturating_add(bump);
             Ok(())
         }
     }
@@ -273,4 +265,71 @@ pub struct HandleUpdateAfterLaterValidation {
 pub enum WErr {
     #[msg("bad value")]
     BadValue,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Accounts)]
+    pub struct OptionalUpdate {
+        #[account(mut, update(counter_ns::set_value = 7u64))]
+        pub counter: Option<BorshAccount<Counter>>,
+    }
+
+    mod sibling {
+        use {super::*, anchor_lang::GetAddress};
+
+        pub struct AuthorityConstraint;
+
+        impl<V: GetAddress> AccountConstraint<BorshAccount<Counter>, V> for AuthorityConstraint {}
+    }
+
+    #[derive(Accounts)]
+    pub struct InitFromSibling {
+        #[account(mut)]
+        pub payer: Signer,
+        pub authority: Signer,
+        #[account(init, payer = payer, space = 16, sibling::authority = authority)]
+        pub counter: BorshAccount<Counter>,
+        pub system_program: Program<System>,
+    }
+
+    #[derive(Accounts)]
+    #[instruction(use_backup: bool)]
+    pub struct InitFromSelectedSigner {
+        #[account(mut)]
+        pub payer: Signer,
+        pub primary: Signer,
+        #[account(
+            init,
+            payer = payer,
+            space = 16,
+            sibling::authority = if use_backup { backup } else { primary },
+        )]
+        pub counter: BorshAccount<Counter>,
+        pub backup: Signer,
+        pub system_program: Program<System>,
+    }
+
+    fn signer_balance(signer: &Signer) -> u64 {
+        signer.account().lamports()
+    }
+
+    #[derive(Accounts)]
+    pub struct InitFromSignerBalance {
+        #[account(mut)]
+        pub payer: Signer,
+        pub authority: Signer,
+        #[account(
+            init_if_needed,
+            payer = payer,
+            space = 16,
+            counter_ns::init_value = signer_balance(authority),
+        )]
+        pub counter: BorshAccount<Counter>,
+        #[account(init, payer = payer, space = 16, sibling::authority = counter)]
+        pub dependent_counter: BorshAccount<Counter>,
+        pub system_program: Program<System>,
+    }
 }

@@ -219,6 +219,25 @@ impl AnchorAccount for DynamicAccount<Post> {
 }
 ```
 
+Custom account wrappers also implement `anchor_lang::GetAddress` and
+`anchor_lang::GetOptionalAddress`. Return the underlying account address from
+`get_address()` and `Some(self.get_address())` from `get_optional_address()`.
+
+#### Custom account constraints
+
+For `#[account(my_ns::min_balance = 1_000_000)]`, the derive calls the
+`my_ns::MinBalanceConstraint` marker with the value of the expression.
+Implement `AccountConstraint<A, u64>` and take `min: u64` in the hook.
+The same rule applies to `init`, `check`, `update`, and `exit`. When porting
+an existing v2 marker, move its former `type Value` into the second trait
+parameter. Use a reference type there if the hook needs to borrow the value.
+
+For address comparisons, a marker can accept `V: anchor_lang::GetOptionalAddress`.
+For example, `mint::authority = authority` accepts an `Option<Signer>` field.
+If the mint is present and the expected authority is absent, the check returns
+`ErrorCode::ConstraintAccountIsNone`. Constraints attached to an absent
+optional field skip their hooks. [Custom constraint examples](../tests-v2/programs/custom-constraints/src/lib.rs)
+
 #### Borrows in custom `AnchorAccount` implementations
 
 v2 has no derive-level duplicate check (see [Duplicate accounts](#duplicate-accounts)). Aliasing is caught only by the borrow each wrapper takes on the account when it loads, so a custom implementation that reads or writes account data must take it:

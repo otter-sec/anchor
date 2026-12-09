@@ -4,7 +4,8 @@ use {
         cpi::rent_exempt_lamports,
         programs::{System, Token},
         testing::AccountBuffer,
-        AccountInitialize, Accounts, AnchorAccount, Error, ErrorCode, Id, TryAccounts,
+        AccountAddress, AccountInitialize, Accounts, AnchorAccount, Error, ErrorCode, GetAddress,
+        GetOptionalAddress, Id, TryAccounts,
     },
     core::ops::Deref,
     pinocchio::{account::AccountView, address::Address},
@@ -106,6 +107,20 @@ impl AnchorAccount for FakeMintAccount {
     }
 }
 
+impl GetOptionalAddress for FakeMintAccount {
+    #[inline(always)]
+    fn get_optional_address(&self) -> Option<&'_ Address> {
+        Some(self.account_address())
+    }
+}
+
+impl GetAddress for FakeMintAccount {
+    #[inline(always)]
+    fn get_address(&self) -> &'_ Address {
+        self.account_address()
+    }
+}
+
 #[derive(Clone, Copy)]
 struct FakeTokenData {
     mint: Address,
@@ -173,6 +188,20 @@ impl AnchorAccount for FakeTokenAccount {
     }
 }
 
+impl GetOptionalAddress for FakeTokenAccount {
+    #[inline(always)]
+    fn get_optional_address(&self) -> Option<&'_ Address> {
+        Some(self.account_address())
+    }
+}
+
+impl GetAddress for FakeTokenAccount {
+    #[inline(always)]
+    fn get_address(&self) -> &'_ Address {
+        self.account_address()
+    }
+}
+
 #[derive(Default)]
 struct FakeMintInitParams {
     decimals: Option<u8>,
@@ -223,16 +252,17 @@ impl AccountInitialize for FakeTokenAccount {
 mod mint {
     use {
         super::FakeMintAccount,
-        anchor_lang::{AccountConstraint, Error},
+        anchor_lang::{AccountConstraint, Error, ErrorCode, GetOptionalAddress},
         solana_program_error::ProgramError,
     };
 
     pub struct AuthorityConstraint;
 
-    impl AccountConstraint<FakeMintAccount> for AuthorityConstraint {
-        type Value = pinocchio::address::Address;
-
-        fn check(account: &FakeMintAccount, expected: &Self::Value) -> Result<(), ProgramError> {
+    impl<T: GetOptionalAddress> AccountConstraint<FakeMintAccount, T> for AuthorityConstraint {
+        fn check(account: &FakeMintAccount, expected: T) -> Result<(), ProgramError> {
+            let expected = expected
+                .get_optional_address()
+                .ok_or(ErrorCode::ConstraintAccountIsNone)?;
             if !anchor_lang::address_eq(account.authority(), expected) {
                 return Err(Error::InvalidAccountData);
             }
@@ -242,11 +272,9 @@ mod mint {
 
     pub struct DecimalsConstraint;
 
-    impl AccountConstraint<FakeMintAccount> for DecimalsConstraint {
-        type Value = u8;
-
-        fn check(account: &FakeMintAccount, expected: &Self::Value) -> Result<(), ProgramError> {
-            if account.decimals() != *expected {
+    impl AccountConstraint<FakeMintAccount, u8> for DecimalsConstraint {
+        fn check(account: &FakeMintAccount, expected: u8) -> Result<(), ProgramError> {
+            if account.decimals() != expected {
                 return Err(Error::InvalidAccountData);
             }
             Ok(())
@@ -255,10 +283,11 @@ mod mint {
 
     pub struct FreezeAuthorityConstraint;
 
-    impl AccountConstraint<FakeMintAccount> for FreezeAuthorityConstraint {
-        type Value = pinocchio::address::Address;
-
-        fn check(account: &FakeMintAccount, expected: &Self::Value) -> Result<(), ProgramError> {
+    impl<T: GetOptionalAddress> AccountConstraint<FakeMintAccount, T> for FreezeAuthorityConstraint {
+        fn check(account: &FakeMintAccount, expected: T) -> Result<(), ProgramError> {
+            let expected = expected
+                .get_optional_address()
+                .ok_or(ErrorCode::ConstraintAccountIsNone)?;
             if account.freeze_authority() != Some(expected) {
                 return Err(Error::InvalidAccountData);
             }
@@ -270,16 +299,17 @@ mod mint {
 mod token {
     use {
         super::FakeTokenAccount,
-        anchor_lang::{AccountConstraint, Error},
+        anchor_lang::{AccountConstraint, Error, ErrorCode, GetOptionalAddress},
         solana_program_error::ProgramError,
     };
 
     pub struct AuthorityConstraint;
 
-    impl AccountConstraint<FakeTokenAccount> for AuthorityConstraint {
-        type Value = pinocchio::address::Address;
-
-        fn check(account: &FakeTokenAccount, expected: &Self::Value) -> Result<(), ProgramError> {
+    impl<T: GetOptionalAddress> AccountConstraint<FakeTokenAccount, T> for AuthorityConstraint {
+        fn check(account: &FakeTokenAccount, expected: T) -> Result<(), ProgramError> {
+            let expected = expected
+                .get_optional_address()
+                .ok_or(ErrorCode::ConstraintAccountIsNone)?;
             if !anchor_lang::address_eq(account.authority(), expected) {
                 return Err(Error::InvalidAccountData);
             }
@@ -289,10 +319,11 @@ mod token {
 
     pub struct MintConstraint;
 
-    impl AccountConstraint<FakeTokenAccount> for MintConstraint {
-        type Value = pinocchio::address::Address;
-
-        fn check(account: &FakeTokenAccount, expected: &Self::Value) -> Result<(), ProgramError> {
+    impl<T: GetOptionalAddress> AccountConstraint<FakeTokenAccount, T> for MintConstraint {
+        fn check(account: &FakeTokenAccount, expected: T) -> Result<(), ProgramError> {
+            let expected = expected
+                .get_optional_address()
+                .ok_or(ErrorCode::ConstraintAccountIsNone)?;
             if !anchor_lang::address_eq(account.mint(), expected) {
                 return Err(Error::InvalidAccountData);
             }
@@ -429,11 +460,9 @@ fn fake_token_account(
 
 fn try_reuse(target: &AccountBuffer<128>, payer: &AccountBuffer<128>) -> Result<(), ProgramError> {
     let system_program = program_account(System::id());
-    let views = [
-        unsafe { target.view() },
-        unsafe { payer.view() },
-        unsafe { system_program.view() },
-    ];
+    let views = [unsafe { target.view() }, unsafe { payer.view() }, unsafe {
+        system_program.view()
+    }];
     SeedlessReuseUnchecked::try_accounts(&Address::new_from_array(PROGRAM_ID), &views, &[])
         .map(|_| ())
 }
@@ -452,8 +481,7 @@ fn try_reuse_fake_mint(
         unsafe { token_program.view() },
         unsafe { system_program.view() },
     ];
-    ReuseFakeMint::try_accounts(&Address::new_from_array(PROGRAM_ID), &views, &[])
-        .map(|_| ())
+    ReuseFakeMint::try_accounts(&Address::new_from_array(PROGRAM_ID), &views, &[]).map(|_| ())
 }
 
 fn try_reuse_fake_mint_with_freeze_authority(
@@ -496,8 +524,7 @@ fn try_reuse_fake_token(
         unsafe { token_program.view() },
         unsafe { system_program.view() },
     ];
-    ReuseFakeToken::try_accounts(&Address::new_from_array(PROGRAM_ID), &views, &[])
-        .map(|_| ())
+    ReuseFakeToken::try_accounts(&Address::new_from_array(PROGRAM_ID), &views, &[]).map(|_| ())
 }
 
 #[test]
