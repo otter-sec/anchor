@@ -21,6 +21,8 @@ The minor version will be incremented upon a breaking change and the patch versi
 
 ### Fixes
 
+- docs: Add examples for `anchor address` and `anchor keygen` to the v1 CLI references ([#5390](https://github.com/otter-sec/anchor/pull/5390)).
+- ts: Don't expose a view for an instruction with a writable account nested in a composite accounts group ([#5361](https://github.com/otter-sec/anchor/pull/5361)).
 - ts: Honor non-empty Buffer filters in `SystemAccountsCoder.memcmp()` for nonce accounts ([#5165](https://github.com/otter-sec/anchor/pull/5165)).
 - ts: Bump `toml` to `^5.0.1` to address security advisories in `toml` <= 5.0.0 ([#5237](https://github.com/otter-sec/anchor/pull/5237)).
 - cli: Accept an explicit program id or workspace program when parsing `program extend` ([#5220](https://github.com/otter-sec/anchor/pull/5220)).
@@ -34,6 +36,7 @@ The minor version will be incremented upon a breaking change and the patch versi
 - lang: Reject `seeds::program` with `init` regardless of constraint order ([#5192](https://github.com/otter-sec/anchor/pull/5192)).
 - cli: Fix generated projects with `--anchor-version v2` ([#5187](https://github.com/otter-sec/anchor/pull/5187)).
 - cli: Keep a custom provider `ws` URL when rewriting `Anchor.toml` ([#5194](https://github.com/otter-sec/anchor/pull/5194)).
+- cli: Strip the Borsh length prefix from `Vec<u8>` argument seeds in `anchor codama convert`, so generated clients derive the same PDA as the program ([#5378](https://github.com/otter-sec/anchor/pull/5378)).
 - cli: Restore `--verifiable` for deploys, now on `anchor program deploy`, so the `target/verifiable` build can be deployed again without the deprecated `anchor deploy` ([#5223](https://github.com/otter-sec/anchor/pull/5223)).
 - ts: Resolve the generic arguments of generic types nested in a generic type, so IDLs such as the generics test program can be decoded ([#5158](https://github.com/otter-sec/anchor/pull/5158)).
 - lang, ts: Improve error message wording, and sync messages between TS and Rust ([#4772](https://github.com/otter-sec/anchor/pull/4772)).
@@ -43,8 +46,9 @@ The minor version will be incremented upon a breaking change and the patch versi
 - lang: Return an error instead of panicking when an `AccountLoader` zero-copy body is misaligned, e.g. with a one-byte custom discriminator ([#5247](https://github.com/otter-sec/anchor/pull/5247)).
 - ts: Cap the decompressed size of on-chain IDLs in `decodeIdlAccount` and `Program.fetchIdl`, and reject IDLs that aren't UTF-8 encoded ([#5226](https://github.com/otter-sec/anchor/pull/5226)).
 - cli: Cap decompressed IDL size at 16 MiB in `anchor legacy-idl fetch`, and return an error instead of panicking when the account's declared IDL length exceeds its data ([#5261](https://github.com/otter-sec/anchor/pull/5261)).
+- ts: Reject truncated fixed-width borsh values instead of decoding them to a smaller number or a different address ([#5321](https://github.com/otter-sec/anchor/pull/5321)).
 - cli: Prevent --final from transferring the upgrade authority to a new pubkey ([#5296](https://github.com/otter-sec/anchor/pull/5296)).
-- cli: Strip the Borsh length prefix from `Vec<u8>` argument seeds in `anchor codama convert`, so generated clients derive the same PDA as the program ([#5378](https://github.com/otter-sec/anchor/pull/5378)).
+- lang: Keep the generic parameters of enums in `#[derive(InitSpace)]`, so a generic enum compiles ([#5377](https://github.com/otter-sec/anchor/pull/5377)).
 
 ### Breaking
 
