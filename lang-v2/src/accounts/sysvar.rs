@@ -245,7 +245,7 @@ impl<T: SysvarLoad> crate::ToCpiHandleMut for Sysvar<T> {
 }
 
 #[doc(hidden)]
-impl<T: SysvarLoad> crate::IdlAccountType for Sysvar<T> {
+impl<T: SysvarLoad> crate::idl_build::IdlAccountType for Sysvar<T> {
     const __IDL_ADDRESS: Option<&'static str> = if T::IDL_ADDRESS.is_empty() {
         None
     } else {

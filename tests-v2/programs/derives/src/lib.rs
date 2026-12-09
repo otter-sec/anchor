@@ -327,7 +327,10 @@ pub struct InitProfile {
 
 #[cfg(all(test, feature = "idl-build"))]
 mod idl_tests {
-    use {super::*, anchor_lang::Vec};
+    use {
+        super::*,
+        anchor_lang::{idl_build::IdlAccountType, Vec},
+    };
 
     #[test]
     fn idl_type_lowering_is_self_contained() {

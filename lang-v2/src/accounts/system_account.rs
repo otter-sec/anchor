@@ -32,4 +32,4 @@ impl AnchorAccount for SystemAccount {
 view_wrapper_traits!(SystemAccount);
 
 #[doc(hidden)]
-impl crate::IdlAccountType for SystemAccount {}
+impl crate::idl_build::IdlAccountType for SystemAccount {}

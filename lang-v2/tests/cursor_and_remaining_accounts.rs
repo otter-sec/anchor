@@ -21,7 +21,7 @@
 
 use {
     anchor_lang::{
-        cursor::AccountCursor,
+        __private::AccountCursor,
         solana_program::{
             instruction::{AccountMeta, Instruction},
             program,

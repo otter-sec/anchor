@@ -26,7 +26,7 @@ fn declared_program_type_serialization_controls_account_traits() {
         T: anchor_lang::Owner
             + anchor_lang::Discriminator
             + anchor_lang::AccountDeserialize
-            + anchor_lang::IdlAccountType
+            + anchor_lang::idl_build::IdlAccountType
             + anchor_lang::AnchorSerialize
             + anchor_lang::AnchorDeserialize,
     {
@@ -38,7 +38,7 @@ fn declared_program_type_serialization_controls_account_traits() {
             + anchor_lang::Discriminator
             + anchor_lang::AnchorSerialize
             + anchor_lang::AnchorDeserialize,
-        anchor_lang::accounts::BorshAccount<T>: anchor_lang::IdlAccountType,
+        anchor_lang::accounts::BorshAccount<T>: anchor_lang::idl_build::IdlAccountType,
     {
     }
 
@@ -64,12 +64,12 @@ fn declared_program_type_serialization_controls_account_traits() {
     assert_pod::<serialization::PackedUnsafeAccount>();
 
     assert!(
-        <serialization::ImplicitBorshAccount as anchor_lang::IdlAccountType>::__IDL_ACCOUNT_ENTRY
+        <serialization::ImplicitBorshAccount as anchor_lang::idl_build::IdlAccountType>::__IDL_ACCOUNT_ENTRY
             .expect("declared account type should have an IDL account entry")
             .contains("\"name\":\"ImplicitBorshAccount\"")
     );
     assert!(
-        <serialization::ImplicitBorshAccount as anchor_lang::IdlAccountType>::__IDL_TYPE_DEF
+        <serialization::ImplicitBorshAccount as anchor_lang::idl_build::IdlAccountType>::__IDL_TYPE_DEF
             .expect("declared account type should have an IDL type definition")
             .contains("\"name\":\"ImplicitBorshAccount\"")
     );

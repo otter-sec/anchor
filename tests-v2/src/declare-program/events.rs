@@ -1,5 +1,5 @@
 use {
-    anchor_lang::{Discriminator, Event as _, Id, IdlAccountType},
+    anchor_lang::{idl_build::IdlAccountType, Discriminator, Event as _, Id},
     declare_program_events::evented,
     solana_pubkey::Pubkey,
 };

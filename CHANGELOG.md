@@ -12,9 +12,16 @@ The minor version will be incremented upon a breaking change and the patch versi
 
 ### Features
 
+- `declare_program!` exposes nested account groups through `accounts::nested` and `cpi::accounts::nested`.
+
 ### Fixes
 
 ### Breaking
+
+- Anchor v2 removes `AccountLoader` and moves `AccountCursor` to the hidden macro support namespace.
+- Anchor v2 moves `IdlAccountType` out of the root and prelude into the hidden `idl_build` module.
+- `declare_program!` makes its generated `__program` handler stubs private.
+- Anchor SPL v2 removes the `token_2022_cpi` re-export. For raw CPI instructions, depend on `pinocchio-token-2022` directly.
 
 ## [2.0.0-rc.4] - 2026-11-14
 

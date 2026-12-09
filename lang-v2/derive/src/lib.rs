@@ -929,7 +929,7 @@ fn cfg_field_dep_walkers(fields: &syn::Fields) -> Vec<TokenStream2> {
             let cfg_attrs = cfg_attrs(&field.attrs);
             quote! {
                 #(#cfg_attrs)*
-                <#ty as anchor_lang::IdlAccountType>::__register_idl_deps(accounts, types);
+                <#ty as anchor_lang::idl_build::IdlAccountType>::__register_idl_deps(accounts, types);
             }
         })
         .collect()
@@ -1456,7 +1456,7 @@ fn impl_accounts(input: &DeriveInput) -> TokenStream2 {
             } else {
                 f.idl_field_ty.as_ref().map(|ty| {
                     quote! {
-                        <#ty as anchor_lang::IdlAccountType>::__register_idl_deps(accounts, types);
+                        <#ty as anchor_lang::idl_build::IdlAccountType>::__register_idl_deps(accounts, types);
                     }
                 })
             }
@@ -2044,6 +2044,7 @@ fn impl_accounts(input: &DeriveInput) -> TokenStream2 {
             (quote! {}, quote! {})
         };
         quote! {
+            #[doc(hidden)]
             pub mod #cpi_mod_name {
                 use super::*;
                 #[doc(hidden)]
@@ -2079,6 +2080,7 @@ fn impl_accounts(input: &DeriveInput) -> TokenStream2 {
     };
 
     quote! {
+        #[doc(hidden)]
         pub mod #client_mod_name {
             use super::*;
             pub struct #name {
@@ -2186,7 +2188,7 @@ fn impl_accounts(input: &DeriveInput) -> TokenStream2 {
             #idl_accounts_fn
 
             /// **Opaque / unstable.** Walks each account field's
-            /// [`IdlAccountType::__register_idl_deps`] so nested
+            /// [`anchor_lang::idl_build::IdlAccountType::__register_idl_deps`] so nested
             /// user-defined types (plain `#[derive(IdlType)]` structs,
             /// `#[account]` data types, `#[event]` payload types, etc.)
             /// transitively register into the IDL's program-level
@@ -2494,7 +2496,7 @@ pub fn account(attr: TokenStream, item: TokenStream) -> TokenStream {
             not(any(target_os = "solana", target_arch = "bpf"))
         ))]
         #[doc(hidden)]
-        impl anchor_lang::IdlAccountType for #name {
+        impl anchor_lang::idl_build::IdlAccountType for #name {
             const __IDL_ACCOUNT_ENTRY: Option<&'static str> = #idl_account_entry;
             const __IDL_NAME: Option<&'static str> = Some(#name_str);
             #idl_account_entry_fn
@@ -2505,10 +2507,10 @@ pub fn account(attr: TokenStream, item: TokenStream) -> TokenStream {
                 accounts: &mut ::anchor_lang::IdlEntries,
                 types: &mut ::anchor_lang::IdlEntries,
             ) {
-                if let Some(a) = <Self as anchor_lang::IdlAccountType>::__idl_account_entry() {
+                if let Some(a) = <Self as anchor_lang::idl_build::IdlAccountType>::__idl_account_entry() {
                     accounts.push(a);
                 }
-                if let Some(t) = <Self as anchor_lang::IdlAccountType>::__idl_type_def() {
+                if let Some(t) = <Self as anchor_lang::idl_build::IdlAccountType>::__idl_type_def() {
                     types.push(t);
                 }
                 #(#idl_field_dep_walkers)*
@@ -2703,7 +2705,7 @@ pub fn derive_idl_type(input: TokenStream) -> TokenStream {
             not(any(target_os = "solana", target_arch = "bpf"))
         ))]
         #[doc(hidden)]
-        impl #impl_generics anchor_lang::IdlAccountType for #name #ty_generics #idl_where_clause {
+        impl #impl_generics anchor_lang::idl_build::IdlAccountType for #name #ty_generics #idl_where_clause {
             const __IDL_NAME: Option<&'static str> = Some(#name_str);
             const __IDL_GENERICS: usize = #idl_generics_len;
             fn __idl_type_def() -> Option<&'static str> {
@@ -2713,7 +2715,7 @@ pub fn derive_idl_type(input: TokenStream) -> TokenStream {
                 accounts: &mut ::anchor_lang::IdlEntries,
                 types: &mut ::anchor_lang::IdlEntries,
             ) {
-                if let Some(t) = <Self as anchor_lang::IdlAccountType>::__idl_type_def() {
+                if let Some(t) = <Self as anchor_lang::idl_build::IdlAccountType>::__idl_type_def() {
                     types.push(t);
                 }
                 #(#field_dep_walkers)*
@@ -2843,7 +2845,7 @@ pub fn program(attr: TokenStream, item: TokenStream) -> TokenStream {
         Err(err) => return TokenStream::from(err.to_compile_error()),
     };
     let module = parse_macro_input!(item as ItemMod);
-    TokenStream::from(impl_program(&module, &config))
+    TokenStream::from(impl_program(&module, &config, &[]))
 }
 
 #[proc_macro]
@@ -3047,6 +3049,7 @@ fn gen_declared_program(
     let mut account_groups = std::collections::BTreeMap::<String, Vec<DeclareAccountField>>::new();
     let mut account_group_variants =
         std::collections::BTreeMap::<String, Vec<DeclareAccountGroupVariant>>::new();
+    let mut instruction_account_groups = std::collections::BTreeSet::new();
     let mut handlers = Vec::new();
     for ix in instructions {
         let ix_name = json_str(ix, "name", name.span())?;
@@ -3070,6 +3073,7 @@ fn gen_declared_program(
             name.span(),
         )?;
         let accounts_ident = Ident::new(&generated_accounts_name, name.span());
+        instruction_account_groups.insert(generated_accounts_name);
 
         let discrim = ix
             .get("discriminator")
@@ -3149,8 +3153,12 @@ fn gen_declared_program(
     }
 
     let mut account_structs = Vec::new();
+    let mut nested_account_groups = Vec::new();
     for (group_name, fields) in account_groups {
         let group_ident = Ident::new(&group_name, name.span());
+        if !instruction_account_groups.contains(&group_name) {
+            nested_account_groups.push(group_ident.clone());
+        }
         let field_tokens = fields.into_iter().map(|field| field.to_tokens());
         account_structs.push(quote! {
             #[derive(anchor_lang::Accounts)]
@@ -3161,6 +3169,20 @@ fn gen_declared_program(
         });
     }
 
+    let interface_module = syn::parse2(quote! {
+        mod __program {
+            use super::*;
+            #(#handlers)*
+        }
+    })?;
+    let interface = impl_program(
+        &interface_module,
+        &ProgramConfig {
+            mode: ProgramMode::Interface,
+            program_id: syn::parse_quote!(ID),
+        },
+        &nested_account_groups,
+    );
     let marker_name = Ident::new(&to_type_name(&name.to_string()), name.span());
     Ok(quote! {
         pub mod #name {
@@ -3195,11 +3217,7 @@ fn gen_declared_program(
             #errors
             #(#account_structs)*
 
-            #[anchor_lang::program(interface, program_id = ID)]
-            pub mod __program {
-                use super::*;
-                #(#handlers)*
-            }
+            #interface
         }
     })
 }
@@ -4850,7 +4868,7 @@ fn gen_declare_program_type_generics(
             "type" => {
                 impl_params.push(quote! { #ident });
                 ty_params.push(quote! { #ident });
-                idl_bounds.push(quote! { #ident: anchor_lang::IdlAccountType });
+                idl_bounds.push(quote! { #ident: anchor_lang::idl_build::IdlAccountType });
                 pod_bounds.push(quote! {
                     #ident: anchor_lang::bytemuck::Pod + anchor_lang::bytemuck::Zeroable
                 });
@@ -4915,7 +4933,7 @@ fn gen_declare_program_idl_account_type_impl(
     let where_clause = &generics.idl_where_clause;
     quote! {
         #[doc(hidden)]
-        impl #impl_generics anchor_lang::IdlAccountType for #ident #ty_generics #where_clause {
+        impl #impl_generics anchor_lang::idl_build::IdlAccountType for #ident #ty_generics #where_clause {
             const __IDL_ACCOUNT_ENTRY: Option<&'static str> = #account_entry;
             const __IDL_TYPE_DEF: Option<&'static str> = Some(#type_def);
 
@@ -4923,14 +4941,14 @@ fn gen_declare_program_idl_account_type_impl(
                 accounts: &mut anchor_lang::IdlEntries,
                 types: &mut anchor_lang::IdlEntries,
             ) {
-                if let Some(a) = <Self as anchor_lang::IdlAccountType>::__IDL_ACCOUNT_ENTRY {
+                if let Some(a) = <Self as anchor_lang::idl_build::IdlAccountType>::__IDL_ACCOUNT_ENTRY {
                     accounts.push(a);
                 }
-                if let Some(t) = <Self as anchor_lang::IdlAccountType>::__IDL_TYPE_DEF {
+                if let Some(t) = <Self as anchor_lang::idl_build::IdlAccountType>::__IDL_TYPE_DEF {
                     types.push(t);
                 }
                 #(
-                    <#field_tys as anchor_lang::IdlAccountType>::__register_idl_deps(accounts, types);
+                    <#field_tys as anchor_lang::idl_build::IdlAccountType>::__register_idl_deps(accounts, types);
                 )*
             }
         }
@@ -6088,7 +6106,7 @@ fn process_handler(
             #handler_inline_attr
             pub fn #fn_name<'a>(
                 __program_id: &'a anchor_lang::Address,
-                __cursor: &'a mut anchor_lang::AccountCursor,
+                __cursor: &'a mut anchor_lang::__private::AccountCursor,
                 __ix_data: &'a [u8],
                 __num_accounts: usize,
             ) -> u64 {
@@ -6125,7 +6143,7 @@ fn process_handler(
             #handler_inline_attr
             pub fn #fn_name<'a>(
                 __program_id: &'a anchor_lang::Address,
-                __cursor: &'a mut anchor_lang::AccountCursor,
+                __cursor: &'a mut anchor_lang::__private::AccountCursor,
                 __ix_data: &'a [u8],
                 __num_accounts: usize,
             ) -> u64 {
@@ -6448,7 +6466,11 @@ fn process_handler(
     }
 }
 
-fn impl_program(module: &ItemMod, config: &ProgramConfig) -> TokenStream2 {
+fn impl_program(
+    module: &ItemMod,
+    config: &ProgramConfig,
+    nested_account_groups: &[Ident],
+) -> TokenStream2 {
     let mod_name = &module.ident;
     let mod_vis = &module.vis;
     let content = match &module.content {
@@ -6603,7 +6625,7 @@ fn impl_program(module: &ItemMod, config: &ProgramConfig) -> TokenStream2 {
             let arg_types = &codegen.arg_types;
             let return_register = codegen.return_type.as_ref().map(|return_type| {
                 quote! {
-                    <#return_type as anchor_lang::IdlAccountType>::__register_idl_deps(
+                    <#return_type as anchor_lang::idl_build::IdlAccountType>::__register_idl_deps(
                         &mut accounts_entries,
                         &mut types_entries,
                     );
@@ -6613,7 +6635,7 @@ fn impl_program(module: &ItemMod, config: &ProgramConfig) -> TokenStream2 {
                 #(#cfg_attrs)*
                 {
                     #(
-                        <#arg_types as anchor_lang::IdlAccountType>::__register_idl_deps(
+                        <#arg_types as anchor_lang::idl_build::IdlAccountType>::__register_idl_deps(
                             &mut accounts_entries,
                             &mut types_entries,
                         );
@@ -6643,7 +6665,7 @@ fn impl_program(module: &ItemMod, config: &ProgramConfig) -> TokenStream2 {
                         anchor_lang::ErrorCode::AccountNotEnoughKeys,
                     ).into();
                 }
-                let mut __cursor = anchor_lang::AccountCursor::new(__input, __lookup);
+                let mut __cursor = anchor_lang::__private::AccountCursor::new(__input, __lookup);
                 let __event_authority = __cursor.next();
                 if !__event_authority.is_signer() {
                     return anchor_lang::Error::from(
@@ -6692,6 +6714,26 @@ fn impl_program(module: &ItemMod, config: &ProgramConfig) -> TokenStream2 {
     } else {
         quote! {}
     };
+    let nested_reexports = |prefix: &str, parent: TokenStream2| {
+        if nested_account_groups.is_empty() {
+            return quote! {};
+        }
+        let uses = nested_account_groups.iter().map(|name| {
+            let module = Ident::new(
+                &format!("{prefix}{}", name.to_string().to_lowercase()),
+                name.span(),
+            );
+            quote! { pub use #parent::#module::#name; }
+        });
+        quote! {
+            /// Account groups used inside other instruction accounts.
+            pub mod nested {
+                #(#uses)*
+            }
+        }
+    };
+    let client_nested_reexports = nested_reexports("__client_accounts_", quote! { super::super });
+    let cpi_nested_reexports = nested_reexports("__cpi_accounts_", quote! { super::super::super });
 
     let cpi_cfg =
         (config.mode != ProgramMode::Interface).then(|| quote! { #[cfg(feature = "cpi")] });
@@ -6707,6 +6749,7 @@ fn impl_program(module: &ItemMod, config: &ProgramConfig) -> TokenStream2 {
         pub mod accounts {
             #interface_account_reexports
             #(#accounts_reexports)*
+            #client_nested_reexports
         }
 
         /// CPI module — gated on the `cpi` feature for normal programs and
@@ -6782,6 +6825,7 @@ fn impl_program(module: &ItemMod, config: &ProgramConfig) -> TokenStream2 {
 
             pub mod accounts {
                 #(#cpi_accounts_reexports)*
+                #cpi_nested_reexports
             }
 
             #(#cpi_wrappers)*
@@ -6881,7 +6925,7 @@ fn impl_program(module: &ItemMod, config: &ProgramConfig) -> TokenStream2 {
             let __num = *(__input as *const u64) as usize;
             #event_cpi_dispatch
 
-            let mut __cursor = anchor_lang::AccountCursor::new(__input, __lookup);
+            let mut __cursor = anchor_lang::__private::AccountCursor::new(__input, __lookup);
 
             #(#dispatch_arms)*
             anchor_lang::Error::from(
@@ -7139,7 +7183,7 @@ pub fn event(attr: TokenStream, item: TokenStream) -> TokenStream {
             // referenced from an event payload would push into it.
             let mut __accounts = anchor_lang::IdlEntries::new();
             let mut __types = anchor_lang::IdlEntries::new();
-            <#name as anchor_lang::IdlAccountType>::__register_idl_deps(
+            <#name as anchor_lang::idl_build::IdlAccountType>::__register_idl_deps(
                 &mut __accounts,
                 &mut __types,
             );
@@ -7169,7 +7213,7 @@ pub fn event(attr: TokenStream, item: TokenStream) -> TokenStream {
             not(any(target_os = "solana", target_arch = "bpf"))
         ))]
         #[doc(hidden)]
-        impl anchor_lang::IdlAccountType for #name {
+        impl anchor_lang::idl_build::IdlAccountType for #name {
             const __IDL_NAME: Option<&'static str> = Some(#event_name);
             fn __idl_type_def() -> Option<&'static str> {
                 #event_type_def
@@ -7178,7 +7222,7 @@ pub fn event(attr: TokenStream, item: TokenStream) -> TokenStream {
                 accounts: &mut ::anchor_lang::IdlEntries,
                 types: &mut ::anchor_lang::IdlEntries,
             ) {
-                if let Some(t) = <Self as anchor_lang::IdlAccountType>::__idl_type_def() {
+                if let Some(t) = <Self as anchor_lang::idl_build::IdlAccountType>::__idl_type_def() {
                     types.push(t);
                 }
                 #(#idl_field_dep_walkers)*
@@ -8476,7 +8520,7 @@ mod tests {
             program_id: syn::parse_quote!(super::ID),
         };
 
-        let generated = impl_program(&module, &config).to_string();
+        let generated = impl_program(&module, &config, &[]).to_string();
 
         assert!(
             generated.contains("pub mod instruction"),
@@ -8556,7 +8600,7 @@ mod tests {
             program_id: syn::parse_quote!(super::ID),
         };
 
-        let generated = impl_program(&module, &config).to_string();
+        let generated = impl_program(&module, &config, &[]).to_string();
 
         assert!(
             generated.contains("__ANCHOR_ACCOUNTS_PROGRAM_ID"),
@@ -8585,7 +8629,7 @@ mod tests {
             program_id: syn::parse_quote!(crate::ID),
         };
 
-        let generated = impl_program(&module, &config).to_string();
+        let generated = impl_program(&module, &config, &[]).to_string();
 
         assert!(
             !generated.contains("interface program_id does not match accounts_program_id"),
@@ -8615,7 +8659,7 @@ mod tests {
             program_id: syn::parse_quote!(super::ID),
         };
 
-        let generated = impl_program(&module, &config).to_string();
+        let generated = impl_program(&module, &config, &[]).to_string();
 
         assert!(
             generated.contains("Ambiguous discriminators for instructions"),
@@ -8645,8 +8689,8 @@ mod tests {
         );
         assert!(
             !generated.contains(
-                "< anchor_lang :: Nested < Inner > as anchor_lang :: IdlAccountType > :: \
-                 __register_idl_deps"
+                "< anchor_lang :: Nested < Inner > as anchor_lang :: idl_build :: IdlAccountType \
+                 > :: __register_idl_deps"
             ),
             "nested accounts should not require an IdlAccountType impl on Inner via Nested: \
              {generated}"
@@ -8716,7 +8760,7 @@ mod tests {
             program_id: syn::parse_quote!(crate::ID),
         };
 
-        let generated = impl_program(&module, &config).to_string();
+        let generated = impl_program(&module, &config, &[]).to_string();
 
         assert!(
             generated.contains(
@@ -8748,7 +8792,7 @@ mod tests {
             program_id: syn::parse_quote!(crate::ID),
         };
 
-        let generated = impl_program(&module, &config).to_string();
+        let generated = impl_program(&module, &config, &[]).to_string();
 
         assert!(
             generated.contains("anchor_lang :: TryAccounts :: update_accounts (accounts) ? ;"),
@@ -8774,7 +8818,7 @@ mod tests {
             program_id: syn::parse_quote!(crate::ID),
         };
 
-        let generated = impl_program(&module, &config).to_string();
+        let generated = impl_program(&module, &config, &[]).to_string();
 
         assert!(
             generated
@@ -8806,7 +8850,7 @@ mod tests {
             program_id: syn::parse_quote!(crate::ID),
         };
 
-        let generated = impl_program(&module, &config).to_string();
+        let generated = impl_program(&module, &config, &[]).to_string();
 
         assert!(
             generated.contains(
@@ -8841,7 +8885,7 @@ mod tests {
             program_id: syn::parse_quote!(crate::ID),
         };
 
-        let generated = impl_program(&module, &config).to_string();
+        let generated = impl_program(&module, &config, &[]).to_string();
 
         assert!(
             generated.contains("compile_error"),
@@ -8873,7 +8917,7 @@ mod tests {
             program_id: syn::parse_quote!(crate::ID),
         };
 
-        let generated = impl_program(&module, &config).to_string();
+        let generated = impl_program(&module, &config, &[]).to_string();
 
         assert!(
             generated.contains("compile_error"),

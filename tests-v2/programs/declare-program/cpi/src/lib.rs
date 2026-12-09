@@ -25,7 +25,7 @@ pub mod declare_program {
     #[discrim = 1]
     pub fn proxy_composite(ctx: &mut Context<ProxyExternalComposite>, count: u16) -> Result<()> {
         let cpi_accounts = external_cpi::cpi::accounts::Composite {
-            inner: external_cpi::__cpi_accounts_inner::Inner {
+            inner: external_cpi::cpi::accounts::nested::Inner {
                 data: ctx.accounts.data.cpi_handle_mut(),
                 authority: ctx.accounts.authority.cpi_handle(),
             },

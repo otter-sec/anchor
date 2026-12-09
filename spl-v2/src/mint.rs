@@ -59,7 +59,7 @@ unsafe impl Zeroable for Mint {}
 // it out of the user's IDL `types[]` array (matches v1's `impl_idl_build!`
 // behavior for this type).
 #[doc(hidden)]
-impl anchor_lang::IdlAccountType for Mint {}
+impl anchor_lang::idl_build::IdlAccountType for Mint {}
 
 // On-chain size — SPL Token program requires 82 bytes. Used by
 // `#[account(init, mint::*)]` as the default when `space` is omitted.

@@ -14,7 +14,7 @@ use pinocchio::account::{AccountView, RuntimeAccount, MAX_PERMITTED_DATA_INCREAS
 /// Sentinel value in the serialized `borrow_state` byte indicating a
 /// non-duplicated account. Any other value (0..=254) indicates a
 /// duplicate and holds the index of the earlier account it aliases.
-pub const NON_DUP_MARKER: u8 = u8::MAX;
+const NON_DUP_MARKER: u8 = u8::MAX;
 
 /// Static (fixed) per-account size in the serialized input buffer: the
 /// `RuntimeAccount` header + the `MAX_PERMITTED_DATA_INCREASE` padding

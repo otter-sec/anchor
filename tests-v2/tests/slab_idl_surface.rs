@@ -2,7 +2,8 @@ use {
     anchor_lang::{
         accounts::Slab,
         bytemuck::{Pod, Zeroable},
-        Discriminator, IdlAccountType, Owner,
+        idl_build::IdlAccountType,
+        Discriminator, Owner,
     },
     pinocchio::address::Address,
 };

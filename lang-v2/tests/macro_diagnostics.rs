@@ -171,12 +171,12 @@ pub mod btree_set_tuple_and_idl_type_args {
 #[cfg(feature = "idl-build")]
 #[test]
 fn nested_dependencies_are_forwarded() {
-    let type_def = <CollectionArgs as IdlAccountType>::__idl_type_def().unwrap();
+    let type_def = <CollectionArgs as anchor_lang::idl_build::IdlAccountType>::__idl_type_def().unwrap();
     assert!(type_def.contains("\"name\":\"BTreeSet\""));
 
     let mut accounts = anchor_lang::Vec::new();
     let mut types = anchor_lang::Vec::new();
-    <CollectionArgs as IdlAccountType>::__register_idl_deps(&mut accounts, &mut types);
+    <CollectionArgs as anchor_lang::idl_build::IdlAccountType>::__register_idl_deps(&mut accounts, &mut types);
     assert!(types.iter().any(|ty| ty.contains("\"name\":\"NestedArgs\"")));
 }
 "#,
@@ -1138,11 +1138,11 @@ mod tests {
 
     #[test]
     fn cfg_disabled_members_are_filtered() {
-        let account_json = <CfgAccount as IdlAccountType>::__idl_type_def().unwrap();
+        let account_json = <CfgAccount as anchor_lang::idl_build::IdlAccountType>::__idl_type_def().unwrap();
         assert!(account_json.contains("\"always\""));
         assert!(!account_json.contains("\"hidden\""));
 
-        let event_json = <CfgEvent as IdlAccountType>::__idl_type_def().unwrap();
+        let event_json = <CfgEvent as anchor_lang::idl_build::IdlAccountType>::__idl_type_def().unwrap();
         assert!(event_json.contains("\"always\""));
         assert!(!event_json.contains("\"hidden\""));
 
@@ -1992,7 +1992,7 @@ mod tests {
     #[test]
     fn override_changes_wire_and_idl_identity() {
         assert_eq!(Receipt::DISCRIMINATOR, [40, 147, 163, 222, 187, 159, 205, 141]);
-        assert!(<Receipt as IdlAccountType>::__idl_type_def()
+        assert!(<Receipt as anchor_lang::idl_build::IdlAccountType>::__idl_type_def()
             .unwrap()
             .contains("ReceiptV1"));
     }

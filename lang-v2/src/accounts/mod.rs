@@ -11,17 +11,19 @@ mod unchecked_account;
 
 pub use {
     crate::AccountInitialize,
-    borsh_account::{BorshAccount, BorshSerializer},
+    borsh_account::BorshAccount,
     interface::Interface,
     program::Program,
     serialized_account::{AnchorAccountSerialize, SerializedAccount},
     signer::Signer,
-    slab::{HeaderOnly, Slab},
+    slab::Slab,
     slab_hooks::{SlabInit, SlabSchema},
     system_account::SystemAccount,
     sysvar::{SysvarInstructions, Sysvar, SysvarId, SysvarLoad},
     unchecked_account::UncheckedAccount,
 };
+#[doc(hidden)]
+pub use {borsh_account::BorshSerializer, slab::HeaderOnly};
 
 /// Anchor account with a typed header and no trailing items.
 ///
