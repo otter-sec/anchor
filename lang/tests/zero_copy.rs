@@ -3,8 +3,14 @@ use anchor_lang::{prelude::*, AccountDeserialize};
 declare_id!("Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS");
 
 #[account(zero_copy)]
+#[derive(Debug)]
 pub struct UnalignedZeroCopy {
     pub value: u128,
+}
+
+#[account(zero_copy(unsafe), discriminator = [1])]
+pub struct ShortDiscriminator {
+    pub value: u8,
 }
 
 // Explicit bytemuck derives must suppress the injected ones (E0119 otherwise).
@@ -70,4 +76,23 @@ fn zero_copy_try_deserialize_handles_unaligned_bytes() {
     let deserialized = UnalignedZeroCopy::try_deserialize(&mut data).unwrap();
 
     assert_eq!(deserialized.value, account.value);
+}
+
+#[test]
+fn zero_copy_try_deserialize_unchecked_rejects_invalid_lengths() {
+    const DISC_LEN: usize = UnalignedZeroCopy::DISCRIMINATOR.len();
+    const ACCOUNT_LEN: usize = DISC_LEN + core::mem::size_of::<UnalignedZeroCopy>();
+    let bytes = [0; ACCOUNT_LEN + 1];
+    let expected = Error::from(ErrorCode::AccountDidNotDeserialize);
+
+    for len in [0, DISC_LEN - 1, DISC_LEN, ACCOUNT_LEN - 1, ACCOUNT_LEN + 1] {
+        let result = UnalignedZeroCopy::try_deserialize_unchecked(&mut &bytes[..len]);
+        assert_eq!(result.unwrap_err(), expected, "account data length {len}");
+    }
+}
+
+#[test]
+fn zero_copy_try_deserialize_unchecked_skips_custom_discriminator() {
+    let account = ShortDiscriminator::try_deserialize_unchecked(&mut &[0, 42][..]).unwrap();
+    assert_eq!(account.value, 42);
 }
