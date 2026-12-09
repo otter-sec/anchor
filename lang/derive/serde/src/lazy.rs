@@ -38,7 +38,9 @@ pub fn gen_lazy(input: proc_macro::TokenStream) -> syn::Result<proc_macro2::Toke
                 quote! {
                     1 + match buf.split_first() {
                         #(#arms,)*
-                        _ => unreachable!(),
+                        // Missing or invalid tag. Also the `size_of(&[])` path of unit-only
+                        // (sized) enums, which gives their size of `1`.
+                        _ => buf.len(),
                     }
                 },
                 sized.to_token_stream(),
@@ -74,7 +76,7 @@ fn sum_fields(fields: &Fields) -> proc_macro2::TokenStream {
         let ty = &field.ty;
         let name = format_ident!("s{i}");
         let sum = names.clone();
-        let buf = quote! { &buf[0 #(+ #sum)*..] };
+        let buf = quote! { buf.get(0 #(+ #sum)*..).unwrap_or(&[]) };
         declarations
             .push(quote! { let #name = <#ty as anchor_lang::__private::Lazy>::size_of(#buf) });
         names.push(name);

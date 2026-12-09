@@ -27,11 +27,10 @@ pub trait Lazy: AnchorDeserialize {
     /// For performance reasons, this method does not verify the validity of the data, and should
     /// never fail.
     ///
-    /// # Panics
-    ///
-    /// If the given buffer cannot be used to deserialize the data e.g. it's shorter than the
-    /// expected data. However, this doesn't mean it will panic **whenever** there is an incorrect
-    /// data e.g. passing **any** data for `bool::size_of` works, even when the buffer is empty.
+    /// If the given buffer cannot hold the value e.g. it's shorter than the expected data or has
+    /// an invalid tag, the returned size is larger than the buffer, so reading that many bytes
+    /// fails. However, a size that fits doesn't mean the data is valid e.g. passing **any** data
+    /// for `bool::size_of` returns `1`.
     fn size_of(buf: &[u8]) -> usize;
 }
 
@@ -71,7 +70,7 @@ impl<T: Lazy, const N: usize> Lazy for [T; N] {
         if Self::SIZED {
             N * T::size_of(buf)
         } else {
-            (0..N).fold(0, |acc, _| acc + T::size_of(&buf[acc..]))
+            size_of_seq::<T>(buf, 0, N)
         }
     }
 }
@@ -90,10 +89,11 @@ impl<T: Lazy> Lazy for Option<T> {
 
     #[inline(always)]
     fn size_of(buf: &[u8]) -> usize {
-        1 + match buf.first() {
-            Some(0) => 0,
-            Some(1) => T::size_of(&buf[1..]),
-            _ => unreachable!(),
+        match buf.split_first() {
+            Some((0, _)) => 1,
+            Some((1, rest)) => 1 + T::size_of(rest),
+            // Missing or invalid tag
+            _ => buf.len() + 1,
         }
     }
 }
@@ -112,18 +112,36 @@ impl<T: Lazy> Lazy for Vec<T> {
 
     #[inline(always)]
     fn size_of(buf: &[u8]) -> usize {
-        (0..get_len(buf)).fold(LEN, |acc, _| acc + T::size_of(&buf[acc..]))
+        size_of_seq::<T>(buf, LEN, get_len(buf))
     }
 }
 
 /// `borsh` length identifier of unsized types.
 const LEN: usize = 4;
 
+/// Get the length prefix of unsized types, or `0` if the buffer is too short to have one (the
+/// prefix alone then exceeds the buffer).
 #[inline(always)]
 fn get_len(buf: &[u8]) -> usize {
-    u32::from_le_bytes((buf[..LEN].try_into()).unwrap())
-        .try_into()
-        .unwrap()
+    buf.get(..LEN).map_or(0, |len| {
+        u32::from_le_bytes(len.try_into().unwrap())
+            .try_into()
+            .unwrap()
+    })
+}
+
+/// Get the size of `len` consecutive `T`s starting at `offset`.
+#[inline(always)]
+fn size_of_seq<T: Lazy>(buf: &[u8], offset: usize, len: usize) -> usize {
+    let mut size = offset;
+    for _ in 0..len {
+        // Stop once past the end, the size already exceeds the buffer
+        let Some(rest) = buf.get(size..) else {
+            break;
+        };
+        size += T::size_of(rest);
+    }
+    size
 }
 
 #[cfg(test)]
@@ -217,6 +235,46 @@ mod tests {
         assert_eq!(UnitEnum::size_of(&[0]), len!(UnitEnum::A));
         assert_eq!(UnitEnum::size_of(&[1]), len!(UnitEnum::B));
         assert!(UnitEnum::SIZED);
+        // Sized, so the size must not depend on the passed data
+        assert_eq!(UnitEnum::size_of(&[]), len!(UnitEnum::A));
+    }
+
+    #[test]
+    fn truncated() {
+        // The size exceeds the buffer when the value doesn't fit, rather than panicking
+        fn exceeds<T: Lazy>(buf: &[u8]) -> bool {
+            T::size_of(buf) > buf.len()
+        }
+
+        assert!(exceeds::<String>(&[]));
+        assert!(exceeds::<String>(&[2, 0, 0]));
+        assert!(exceeds::<String>(&[2, 0, 0, 0, 65]));
+        assert!(exceeds::<Option<u8>>(&[]));
+        assert!(exceeds::<Option<u8>>(&[1]));
+        assert!(exceeds::<Option<u8>>(&[2, 0]));
+        assert!(exceeds::<Vec<u8>>(&[]));
+        assert!(exceeds::<Vec<u8>>(&[255, 255, 255, 255, 1]));
+        assert!(exceeds::<Vec<String>>(&[2, 0, 0, 0, 1, 0, 0, 0, 65]));
+        assert!(exceeds::<[String; 2]>(&[1, 0, 0, 0, 65]));
+
+        #[derive(AnchorSerialize, AnchorDeserialize)]
+        struct MyStruct {
+            a: u8,
+            b: Vec<u8>,
+            c: Option<String>,
+        }
+        assert!(exceeds::<MyStruct>(&[]));
+        assert!(exceeds::<MyStruct>(&[1, 2, 0, 0, 0, 1]));
+        assert!(exceeds::<MyStruct>(&[1, 0, 0, 0, 0, 1, 1, 0, 0, 0]));
+
+        #[derive(AnchorSerialize, AnchorDeserialize)]
+        enum MyEnum {
+            Unit,
+            Named { a: u16 },
+        }
+        assert!(exceeds::<MyEnum>(&[]));
+        assert!(exceeds::<MyEnum>(&[1, 0]));
+        assert!(exceeds::<MyEnum>(&[2]));
     }
 
     #[test]
