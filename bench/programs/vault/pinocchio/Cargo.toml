@@ -14,8 +14,8 @@ no-entrypoint = []
 profile = ["anchor-v2-testing/profile"]
 
 [dependencies]
-pinocchio = { version = "0.11", default-features = false, features = ["copy"] }
-pinocchio-system = "0.6"
+pinocchio = { version = "0.12", default-features = false, features = ["copy"] }
+pinocchio-system = "0.7"
 solana-program-error = "3.0.1"
 
 [dev-dependencies]

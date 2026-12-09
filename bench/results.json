@@ -14,6 +14,246 @@
         "hello_world_pinocchio": {
           "binary_size_bytes": 9136,
           "compute_units": {
+            "init": 1762
+          }
+        },
+        "hello_world_quasar": {
+          "binary_size_bytes": 7168,
+          "compute_units": {
+            "init": 1418
+          }
+        },
+        "hello_world_steel": {
+          "binary_size_bytes": 76464,
+          "compute_units": {
+            "init": 4745
+          }
+        },
+        "hello_world_v2": {
+          "binary_size_bytes": 8312,
+          "compute_units": {
+            "init": 1451
+          }
+        },
+        "multisig_v1": {
+          "binary_size_bytes": 161976,
+          "compute_units": {
+            "create": 11283,
+            "deposit": 4744,
+            "execute_transfer": 7219,
+            "set_label": 4119
+          }
+        },
+        "multisig_v2": {
+          "binary_size_bytes": 28104,
+          "compute_units": {
+            "create": 2996,
+            "deposit": 1705,
+            "execute_transfer": 2357,
+            "set_label": 754
+          }
+        },
+        "nested_v1": {
+          "binary_size_bytes": 157376,
+          "compute_units": {
+            "increment": 4610,
+            "initialize": 18672,
+            "reset": 4595
+          }
+        },
+        "nested_v2": {
+          "binary_size_bytes": 13944,
+          "compute_units": {
+            "increment": 1023,
+            "initialize": 2863,
+            "reset": 1022
+          }
+        },
+        "prop_amm_v1": {
+          "binary_size_bytes": 140648,
+          "compute_units": {
+            "initialize": 3693,
+            "rotate_authority": 1209,
+            "update": 1196
+          }
+        },
+        "prop_amm_v2": {
+          "binary_size_bytes": 10784,
+          "compute_units": {
+            "initialize": 1433,
+            "rotate_authority": 115,
+            "update": 26
+          }
+        },
+        "vault_pinocchio": {
+          "binary_size_bytes": 5048,
+          "compute_units": {
+            "deposit": 1218,
+            "withdraw": 53
+          }
+        },
+        "vault_quasar": {
+          "binary_size_bytes": 6008,
+          "compute_units": {
+            "deposit": 1889,
+            "withdraw": 397
+          }
+        },
+        "vault_steel": {
+          "binary_size_bytes": 64360,
+          "compute_units": {
+            "deposit": 2334,
+            "withdraw": 481
+          }
+        },
+        "vault_v1": {
+          "binary_size_bytes": 105392,
+          "compute_units": {
+            "deposit": 5583,
+            "withdraw": 2384
+          }
+        },
+        "vault_v2": {
+          "binary_size_bytes": 6824,
+          "compute_units": {
+            "deposit": 1975,
+            "withdraw": 478
+          }
+        }
+      }
+    },
+    {
+      "commit": "0eb42ea7bfecd68c15d89b99bd7ec67bc210cf48",
+      "programs": {
+        "hello_world": {
+          "binary_size_bytes": 122784,
+          "compute_units": {
+            "init": 5237
+          }
+        },
+        "hello_world_pinocchio": {
+          "binary_size_bytes": 9096,
+          "compute_units": {
+            "init": 1762
+          }
+        },
+        "hello_world_quasar": {
+          "binary_size_bytes": 7168,
+          "compute_units": {
+            "init": 1418
+          }
+        },
+        "hello_world_steel": {
+          "binary_size_bytes": 76464,
+          "compute_units": {
+            "init": 4745
+          }
+        },
+        "hello_world_v2": {
+          "binary_size_bytes": 8312,
+          "compute_units": {
+            "init": 1451
+          }
+        },
+        "multisig_v1": {
+          "binary_size_bytes": 161976,
+          "compute_units": {
+            "create": 11283,
+            "deposit": 4744,
+            "execute_transfer": 7219,
+            "set_label": 4119
+          }
+        },
+        "multisig_v2": {
+          "binary_size_bytes": 28104,
+          "compute_units": {
+            "create": 2996,
+            "deposit": 1705,
+            "execute_transfer": 2357,
+            "set_label": 754
+          }
+        },
+        "nested_v1": {
+          "binary_size_bytes": 157376,
+          "compute_units": {
+            "increment": 4610,
+            "initialize": 18672,
+            "reset": 4595
+          }
+        },
+        "nested_v2": {
+          "binary_size_bytes": 13944,
+          "compute_units": {
+            "increment": 1023,
+            "initialize": 2863,
+            "reset": 1022
+          }
+        },
+        "prop_amm_v1": {
+          "binary_size_bytes": 140648,
+          "compute_units": {
+            "initialize": 3693,
+            "rotate_authority": 1209,
+            "update": 1196
+          }
+        },
+        "prop_amm_v2": {
+          "binary_size_bytes": 10784,
+          "compute_units": {
+            "initialize": 1433,
+            "rotate_authority": 115,
+            "update": 26
+          }
+        },
+        "vault_pinocchio": {
+          "binary_size_bytes": 5024,
+          "compute_units": {
+            "deposit": 1221,
+            "withdraw": 52
+          }
+        },
+        "vault_quasar": {
+          "binary_size_bytes": 6008,
+          "compute_units": {
+            "deposit": 1889,
+            "withdraw": 397
+          }
+        },
+        "vault_steel": {
+          "binary_size_bytes": 64360,
+          "compute_units": {
+            "deposit": 2334,
+            "withdraw": 481
+          }
+        },
+        "vault_v1": {
+          "binary_size_bytes": 105392,
+          "compute_units": {
+            "deposit": 5583,
+            "withdraw": 2384
+          }
+        },
+        "vault_v2": {
+          "binary_size_bytes": 6824,
+          "compute_units": {
+            "deposit": 1975,
+            "withdraw": 478
+          }
+        }
+      }
+    },
+    {
+      "commit": "f4d881a309338f461095e23ceed34f36c0b93ac8",
+      "programs": {
+        "hello_world": {
+          "binary_size_bytes": 122784,
+          "compute_units": {
+            "init": 5237
+          }
+        },
+        "hello_world_pinocchio": {
+          "binary_size_bytes": 9136,
+          "compute_units": {
             "init": 1764
           }
         },
