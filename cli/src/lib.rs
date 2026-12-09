@@ -1271,14 +1271,25 @@ pub fn entry(opts: Opts) -> Result<()> {
 
     let restore_cbs = override_toolchain(&opts.cfg_override)?;
     let result = process_command(opts);
-    restore_toolchain(restore_cbs)?;
+    let restore_result = restore_toolchain(restore_cbs);
     if let Err(err) = &result {
         if let Some(exit) = err.downcast_ref::<ExitCode>() {
             std::process::exit(exit.0);
         }
     }
 
-    result
+    // A failing command's error wins over a restore failure, so the
+    // restore can never mask what the command actually did; the restore
+    // error only surfaces when the command itself succeeded.
+    prefer_command_error(result, restore_result)
+}
+
+/// Prefer the command's error over the toolchain-restore error: if the
+/// command failed, its error is what the caller needs to see, and a
+/// restore failure must not replace it. Only when the command succeeded
+/// does the restore error surface.
+fn prefer_command_error(command: Result<()>, restore: Result<()>) -> Result<()> {
+    command.and(restore)
 }
 
 /// Functions to restore toolchain entries
@@ -7871,6 +7882,22 @@ mod tests {
     #[test]
     fn test_redact_url_falls_back_on_unparseable_input() {
         assert_eq!(redact_url("not-a-url"), "not-a-url");
+    }
+
+    #[test]
+    fn test_prefer_command_error() {
+        // A command error wins over a restore error.
+        let err = prefer_command_error(
+            Err(anyhow!("command failed")),
+            Err(anyhow!("restore failed")),
+        )
+        .unwrap_err();
+        assert_eq!(err.to_string(), "command failed");
+        // A restore error surfaces only when the command succeeded.
+        let err = prefer_command_error(Ok(()), Err(anyhow!("restore failed"))).unwrap_err();
+        assert_eq!(err.to_string(), "restore failed");
+        // Both succeeding stays succeeding.
+        assert!(prefer_command_error(Ok(()), Ok(())).is_ok());
     }
 
     #[test]
