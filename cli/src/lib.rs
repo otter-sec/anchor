@@ -2100,16 +2100,57 @@ fn install_node_modules(cmd: &str) -> Result<std::process::Output> {
 
 /// `Anchor.toml` entries are keyed by the lib name, as in `init`. Fails if the
 /// program is already listed, unless `force` is set.
+///
+/// An entry counts as the same program if its key has the same lib name, so
+/// that entries keyed by the raw name (e.g. `my-program`) are also detected.
 fn new_program_key(
     programs: &BTreeMap<String, ProgramDeployment>,
     name: &str,
     force: bool,
 ) -> Result<String> {
     let key = name.to_snake_case();
-    if programs.contains_key(&key) && !force {
+    if !force && programs.keys().any(|k| k.to_snake_case() == key) {
         return Err(anyhow!("Program already exists"));
     }
     Ok(key)
+}
+
+/// Returns the directories directly inside `programs_dir` that hold the
+/// program with the given lib name.
+///
+/// The directory is named after the raw name the program was created with,
+/// which may differ from the name passed now (e.g. `programs/MyProgram` and
+/// `my-program` both have the lib name `my_program`).
+fn program_dirs_for_key(programs_dir: &Path, key: &str) -> Result<Vec<PathBuf>> {
+    if !programs_dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut dirs = Vec::new();
+    for entry in fs::read_dir(programs_dir)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() && entry.file_name().to_string_lossy().to_snake_case() == key
+        {
+            dirs.push(entry.path());
+        }
+    }
+    dirs.sort();
+    Ok(dirs)
+}
+
+/// Removes the existing program with the given lib name so that `new --force`
+/// can recreate it: its `Anchor.toml` entries and its program directory, even
+/// if either was created under a different spelling of the name.
+fn remove_existing_program(
+    programs: &mut BTreeMap<String, ProgramDeployment>,
+    programs_dir: &Path,
+    key: &str,
+) -> Result<()> {
+    programs.retain(|k, _| k.to_snake_case() != key);
+    for dir in program_dirs_for_key(programs_dir, key)? {
+        // Delete all files within the program folder
+        fs::remove_dir_all(&dir).with_context(|| format!("Unable to remove {}", dir.display()))?;
+    }
+    Ok(())
 }
 
 // Creates a new program crate in the `programs/<name>` directory.
@@ -2131,9 +2172,12 @@ fn new(
                 let cluster = cfg.provider.cluster.clone();
                 let programs = cfg.programs.entry(cluster).or_default();
                 let program_key = new_program_key(programs, &name, force)?;
-                if programs.contains_key(&program_key) {
-                    // Delete all files within the program folder
-                    fs::remove_dir_all(std::env::current_dir()?.join("programs").join(&name))?;
+                if force {
+                    remove_existing_program(
+                        programs,
+                        &std::env::current_dir()?.join("programs"),
+                        &program_key,
+                    )?;
                 }
 
                 template::create_program(&name, template, None, anchor_version)?;
@@ -7895,6 +7939,74 @@ mod tests {
             new_program_key(&programs, "MyProgram", true).unwrap(),
             "my_program"
         );
+    }
+
+    #[test]
+    fn test_new_program_key_rejects_existing_program_under_raw_name() {
+        let programs = BTreeMap::from([("my-program".to_string(), test_program_deployment())]);
+        assert!(new_program_key(&programs, "my-program", false).is_err());
+        assert!(new_program_key(&programs, "MyProgram", false).is_err());
+        assert_eq!(
+            new_program_key(&programs, "my-program", true).unwrap(),
+            "my_program"
+        );
+    }
+
+    #[test]
+    fn test_remove_existing_program_removes_dir_created_under_other_spelling() {
+        let workspace = tempdir().unwrap();
+        let programs_dir = workspace.path().join("programs");
+        // Created by `anchor new MyProgram`, now `anchor new my-program --force`.
+        fs::create_dir_all(programs_dir.join("MyProgram").join("src")).unwrap();
+        fs::write(
+            programs_dir.join("MyProgram").join("src").join("lib.rs"),
+            "",
+        )
+        .unwrap();
+        fs::create_dir_all(programs_dir.join("other").join("src")).unwrap();
+        fs::write(programs_dir.join("my_program.txt"), "").unwrap();
+
+        let mut programs = BTreeMap::from([
+            ("my_program".to_string(), test_program_deployment()),
+            ("other".to_string(), test_program_deployment()),
+        ]);
+        let key = new_program_key(&programs, "my-program", true).unwrap();
+        remove_existing_program(&mut programs, &programs_dir, &key).unwrap();
+
+        assert!(!programs_dir.join("MyProgram").exists());
+        assert!(programs_dir.join("other").join("src").is_dir());
+        assert!(programs_dir.join("my_program.txt").is_file());
+        assert_eq!(programs.keys().collect::<Vec<_>>(), ["other"]);
+    }
+
+    #[test]
+    fn test_remove_existing_program_removes_entry_keyed_by_raw_name() {
+        let workspace = tempdir().unwrap();
+        let programs_dir = workspace.path().join("programs");
+        fs::create_dir_all(programs_dir.join("my-program").join("src")).unwrap();
+
+        let mut programs = BTreeMap::from([("my-program".to_string(), test_program_deployment())]);
+        let key = new_program_key(&programs, "my-program", true).unwrap();
+        remove_existing_program(&mut programs, &programs_dir, &key).unwrap();
+
+        assert!(!programs_dir.join("my-program").exists());
+        assert!(programs.is_empty());
+    }
+
+    #[test]
+    fn test_remove_existing_program_tolerates_missing_dir() {
+        let workspace = tempdir().unwrap();
+        let programs_dir = workspace.path().join("programs");
+
+        // Neither `programs/` nor the program directory exists.
+        let mut programs = BTreeMap::from([("my_program".to_string(), test_program_deployment())]);
+        remove_existing_program(&mut programs, &programs_dir, "my_program").unwrap();
+        assert!(programs.is_empty());
+
+        // `programs/` exists, but holds no directory for the program.
+        fs::create_dir_all(programs_dir.join("other")).unwrap();
+        remove_existing_program(&mut programs, &programs_dir, "my_program").unwrap();
+        assert!(programs_dir.join("other").is_dir());
     }
 
     #[test]
