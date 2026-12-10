@@ -6786,8 +6786,12 @@ fn airdrop(cfg_override: &ConfigOverride, amount: f64, pubkey: Option<Pubkey>) -
     // Get cluster URL and wallet path
     let (cluster_url, wallet_path) = get_cluster_and_wallet(cfg_override)?;
 
-    // Create RPC client with confirmed commitment
-    let client = RpcClient::new_with_commitment(cluster_url, CommitmentConfig::confirmed());
+    // `confirmed` unless `--commitment` says otherwise
+    let client = create_client_with_commitment_override(
+        cluster_url,
+        cfg_override,
+        CommitmentConfig::confirmed(),
+    );
 
     // Determine recipient
     let recipient_pubkey = if let Some(pubkey) = pubkey {
@@ -6801,9 +6805,7 @@ fn airdrop(cfg_override: &ConfigOverride, amount: f64, pubkey: Option<Pubkey>) -
 
     // Convert SOL to lamports
     let lamports = (amount * 1_000_000_000.0) as u64;
-    let starting_balance = client
-        .get_balance_with_commitment(&recipient_pubkey, CommitmentConfig::confirmed())?
-        .value;
+    let starting_balance = client.get_balance(&recipient_pubkey)?;
 
     // Get recent blockhash for airdrop
     let recent_blockhash = client
@@ -6842,9 +6844,7 @@ fn wait_for_airdrop_balance(
     let mut last_balance = starting_balance;
 
     for attempt in 0..10 {
-        let balance = client
-            .get_balance_with_commitment(recipient_pubkey, CommitmentConfig::confirmed())?
-            .value;
+        let balance = client.get_balance(recipient_pubkey)?;
         if balance >= expected_balance {
             return Ok(balance);
         }
@@ -6855,9 +6855,10 @@ fn wait_for_airdrop_balance(
         }
     }
 
+    let commitment = client.commitment().commitment;
     eprintln!(
-        "warning: confirmed balance has not reflected the airdrop yet; showing latest confirmed \
-         balance"
+        "warning: {commitment} balance has not reflected the airdrop yet; showing latest \
+         {commitment} balance"
     );
     Ok(last_balance)
 }
@@ -7546,6 +7547,22 @@ pub(crate) fn create_client<U: ToString>(url: U) -> RpcClient {
     RpcClient::new_with_commitment(url, CommitmentConfig::confirmed())
 }
 
+/// The commitment level passed with `--commitment`, if any.
+fn commitment_override(cfg_override: &ConfigOverride) -> Option<CommitmentConfig> {
+    cfg_override.commitment.map(|commitment| CommitmentConfig {
+        commitment: commitment.into(),
+    })
+}
+
+/// Create a new [`RpcClient`] that uses `--commitment` when given, and `default` otherwise.
+fn create_client_with_commitment_override<U: ToString>(
+    url: U,
+    cfg_override: &ConfigOverride,
+    default: CommitmentConfig,
+) -> RpcClient {
+    RpcClient::new_with_commitment(url, commitment_override(cfg_override).unwrap_or(default))
+}
+
 fn address(cfg_override: &ConfigOverride) -> Result<()> {
     let (_cluster_url, wallet_path) = get_cluster_and_wallet(cfg_override)?;
 
@@ -7562,13 +7579,11 @@ fn address(cfg_override: &ConfigOverride) -> Result<()> {
 fn balance(cfg_override: &ConfigOverride, pubkey: Option<Pubkey>, lamports: bool) -> Result<()> {
     let (cluster_url, wallet_path) = get_cluster_and_wallet(cfg_override)?;
 
-    let commitment =
-        cfg_override
-            .commitment
-            .map_or_else(CommitmentConfig::finalized, |commitment| CommitmentConfig {
-                commitment: commitment.into(),
-            });
-    let client = RpcClient::new_with_commitment(cluster_url, commitment);
+    let client = create_client_with_commitment_override(
+        cluster_url,
+        cfg_override,
+        CommitmentConfig::finalized(),
+    );
 
     // Determine which account to check
     let account_pubkey = if let Some(pubkey) = pubkey {
@@ -7596,8 +7611,11 @@ fn balance(cfg_override: &ConfigOverride, pubkey: Option<Pubkey>, lamports: bool
 fn epoch(cfg_override: &ConfigOverride) -> Result<()> {
     let (cluster_url, _wallet_path) = get_cluster_and_wallet(cfg_override)?;
 
-    // Create RPC client
-    let client = RpcClient::new(cluster_url);
+    let client = create_client_with_commitment_override(
+        cluster_url,
+        cfg_override,
+        CommitmentConfig::finalized(),
+    );
 
     // Get epoch info
     let epoch_info = client.get_epoch_info()?;
@@ -7611,8 +7629,11 @@ fn epoch(cfg_override: &ConfigOverride) -> Result<()> {
 fn epoch_info(cfg_override: &ConfigOverride) -> Result<()> {
     let (cluster_url, _wallet_path) = get_cluster_and_wallet(cfg_override)?;
 
-    // Create RPC client
-    let client = RpcClient::new(cluster_url);
+    let client = create_client_with_commitment_override(
+        cluster_url,
+        cfg_override,
+        CommitmentConfig::finalized(),
+    );
 
     // Get epoch info
     let epoch_info = client.get_epoch_info()?;
@@ -7756,9 +7777,7 @@ fn logs_subscribe(
         &ws_url,
         filter,
         RpcTransactionLogsConfig {
-            commitment: cfg_override.commitment.map(|c| CommitmentConfig {
-                commitment: c.into(),
-            }),
+            commitment: commitment_override(cfg_override),
         },
     )?;
 
