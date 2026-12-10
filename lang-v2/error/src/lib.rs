@@ -74,3 +74,24 @@ impl From<ErrorCode> for Error {
         }
     }
 }
+
+#[cfg(test)]
+mod test {
+    use {
+        super::{ErrorCode, Result as TestResult},
+        core::result::Result as CoreResult,
+    };
+
+    #[test]
+    fn test_results() {
+        fn takes_anchor_result(_: CoreResult<(), ErrorCode>) -> bool {
+            true
+        }
+        fn takes_other_result(_: CoreResult<(), u8>) -> bool {
+            true
+        }
+
+        assert!(takes_anchor_result(TestResult::Ok(())));
+        assert!(takes_other_result(TestResult::Ok(())));
+    }
+}
