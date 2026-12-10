@@ -1,4 +1,11 @@
-import { Address, Commitment, Signature, Slot } from "@solana/kit";
+import {
+  Address,
+  Commitment,
+  getBase58Encoder,
+  getBase64Decoder,
+  Signature,
+  Slot,
+} from "@solana/kit";
 import { Coder } from "../coder/index.js";
 import { IdlEvent, IdlField } from "../idl.js";
 import Provider from "../provider.js";
@@ -9,6 +16,50 @@ const PROGRAM_LOG = "Program log: ";
 const PROGRAM_DATA = "Program data: ";
 const PROGRAM_LOG_START_INDEX = PROGRAM_LOG.length;
 const PROGRAM_DATA_START_INDEX = PROGRAM_DATA.length;
+
+// `EVENT_IX_TAG_LE` in `lang/src/event.rs`: the prefix of the self-CPI
+// instruction data that `emit_cpi!` sends.
+const EVENT_IX_TAG_LE = [0xe4, 0x45, 0xa5, 0x2e, 0x51, 0xcb, 0x9a, 0x1d];
+
+/**
+ * An inner instruction as the RPC returns it: with `programIdIndex` from
+ * `getTransaction` in `json` encoding, or with `programId` from
+ * `getTransaction` in `jsonParsed` encoding and from `simulateTransaction`.
+ * `data` is base58.
+ */
+export type CpiEventInstruction =
+  | { readonly programIdIndex: number; readonly data: string }
+  | { readonly programId: Address; readonly data?: string };
+
+export type CpiEventInnerInstructions = {
+  readonly instructions: readonly CpiEventInstruction[];
+};
+
+/**
+ * Input of {@link EventParser.parseCpiEvents}: a `getTransaction` result, or
+ * a `simulateTransaction` result value requested with
+ * `innerInstructions: true`.
+ */
+export type CpiEventsSource =
+  | {
+      readonly transaction: {
+        readonly message: {
+          readonly accountKeys: readonly (Address | { pubkey: Address })[];
+        };
+      };
+      readonly meta: {
+        readonly innerInstructions?:
+          | readonly CpiEventInnerInstructions[]
+          | null;
+        readonly loadedAddresses?: {
+          readonly writable: readonly Address[];
+          readonly readonly: readonly Address[];
+        } | null;
+      } | null;
+    }
+  | {
+      readonly innerInstructions?: readonly CpiEventInnerInstructions[] | null;
+    };
 
 // Deserialized event.
 export type Event<
@@ -221,6 +272,73 @@ export class EventParser {
         if (nextLog && nextLog.endsWith("invoke [1]")) {
           const m = EventParser.INVOKE_RE.exec(nextLog);
           if (m) execution.push(m[1]);
+        }
+      }
+    }
+  }
+
+  /**
+   * Yields the events this program emitted with `emit_cpi!`, in instruction
+   * order. Those events are self-CPIs and do not appear in the logs, so
+   * {@link parseLogs} does not return them.
+   *
+   * Inner instructions of other programs, and those of this program that are
+   * not events, are skipped.
+   *
+   * @param tx A `getTransaction` result (`json` or `jsonParsed` encoding), or
+   * a `simulateTransaction` result value requested with
+   * `innerInstructions: true`.
+   * @param errorOnDecodeFailure Throw when event data does not match an event
+   * of the IDL, instead of skipping it.
+   */
+  public *parseCpiEvents(
+    tx: CpiEventsSource,
+    errorOnDecodeFailure = false
+  ): Generator<Event> {
+    const innerInstructions =
+      "meta" in tx ? tx.meta?.innerInstructions : tx.innerInstructions;
+    if (!innerInstructions) return;
+
+    let accountKeys: readonly Address[] | undefined;
+    const keyAt = (index: number): Address | undefined => {
+      if (!accountKeys) {
+        // Static keys, then the lookup table keys: writable, then readonly.
+        accountKeys =
+          "transaction" in tx
+            ? [
+                ...tx.transaction.message.accountKeys.map((key) =>
+                  typeof key === "string" ? key : key.pubkey
+                ),
+                ...(tx.meta?.loadedAddresses?.writable ?? []),
+                ...(tx.meta?.loadedAddresses?.readonly ?? []),
+              ]
+            : [];
+      }
+      return accountKeys[index];
+    };
+
+    for (const { instructions } of innerInstructions) {
+      for (const ix of instructions) {
+        const programId =
+          "programIdIndex" in ix ? keyAt(ix.programIdIndex) : ix.programId;
+        if (programId !== this.programId || ix.data === undefined) continue;
+
+        const data = getBase58Encoder().encode(ix.data);
+        if (
+          data.length < EVENT_IX_TAG_LE.length ||
+          EVENT_IX_TAG_LE.some((byte, i) => data[i] !== byte)
+        ) {
+          continue;
+        }
+
+        const eventData = getBase64Decoder().decode(
+          data.slice(EVENT_IX_TAG_LE.length)
+        );
+        const event = this.coder.events.decode(eventData);
+        if (event) {
+          yield event;
+        } else if (errorOnDecodeFailure) {
+          throw new Error(`Unable to decode CPI event ${eventData}`);
         }
       }
     }
