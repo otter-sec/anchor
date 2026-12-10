@@ -16,6 +16,8 @@ The minor version will be incremented upon a breaking change and the patch versi
 
 ### Fixes
 
+- lang-v2: Avoid writing-back `BorshAccount` data if unchanged ([#5369](https://github.com/otter-sec/anchor/pull/5369)).
+
 ### Breaking
 
 - Anchor v2 removes `AccountLoader` and moves `AccountCursor` to the hidden macro support namespace.
