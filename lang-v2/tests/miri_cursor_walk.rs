@@ -19,11 +19,14 @@
 //! strict-provenance `.addr()` + `.add(delta)` rather than an
 //! int-to-ptr mask, so the derivation chain survives Miri's check.
 
-use anchor_lang::testing::{AccountRecord, SbfInputBuffer};
-
-use anchor_lang::__private::AccountCursor;
-use core::mem::MaybeUninit;
-use pinocchio::account::AccountView;
+use {
+    anchor_lang::{
+        __private::AccountCursor,
+        testing::{AccountRecord, SbfInputBuffer},
+    },
+    core::mem::MaybeUninit,
+    pinocchio::account::AccountView,
+};
 
 // Helper: run the closure with a freshly-initialized cursor + lookup array.
 // Using a 256-slot lookup matches the framework's real dispatcher frame.

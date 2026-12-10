@@ -306,10 +306,9 @@ impl<T: Space, const N: usize> Space for [T; N] {
 
 #[doc(hidden)]
 pub mod __private {
-    use {crate::CpiHandle, pinocchio::account::AccountView};
-
     // Generated program entrypoints reference this from the program crate.
     pub use crate::cursor::AccountCursor;
+    use {crate::CpiHandle, pinocchio::account::AccountView};
 
     /// Used by `#[derive(InitSpace)]` on enums to pick the largest variant size.
     pub const fn max(a: usize, b: usize) -> usize {

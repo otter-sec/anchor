@@ -18,7 +18,7 @@ use {
 
 const PDA_MARKER: &[u8; 21] = b"ProgramDerivedAddress";
 const MAX_PDA_SEEDS_TOTAL: usize = solana_address::MAX_SEEDS;
-const MAX_PDA_SEED_LEN: usize =  solana_address::MAX_SEED_LEN;
+const MAX_PDA_SEED_LEN: usize = solana_address::MAX_SEED_LEN;
 const MAX_PDA_SEEDS_WITHOUT_BUMP: usize = MAX_PDA_SEEDS_TOTAL - 1;
 
 thread_local! {

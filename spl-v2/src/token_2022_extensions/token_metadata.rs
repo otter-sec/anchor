@@ -1,3 +1,4 @@
+pub use spl_token_metadata_interface::state::Field;
 use {
     super::common::validate_token_2022_program,
     alloc::string::String,
@@ -6,8 +7,6 @@ use {
     solana_program_error::ProgramError,
     spl_pod::optional_keys::OptionalNonZeroPubkey,
 };
-
-pub use spl_token_metadata_interface::state::Field;
 
 #[derive(ToCpiAccounts)]
 pub struct TokenMetadataInitialize<'a> {
