@@ -6,7 +6,7 @@
 pub use solana_program_error::ProgramError as Error;
 
 /// The result returned by an Anchor v2 instruction.
-pub type Result<T> = core::result::Result<T, Error>;
+pub type Result<T, E = Error> = core::result::Result<T, E>;
 
 /// The starting point for user-defined error codes.
 pub const ERROR_CODE_OFFSET: u32 = 6000;
@@ -72,5 +72,26 @@ impl From<ErrorCode> for Error {
             ErrorCode::RequireGteViolated => Self::Custom(2506),
             ErrorCode::HeapAllocationFailed => Self::Custom(4104),
         }
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use {
+        super::{ErrorCode, Result as TestResult},
+        core::result::Result as CoreResult,
+    };
+
+    #[test]
+    fn test_results() {
+        fn takes_anchor_result(_: CoreResult<(), ErrorCode>) -> bool {
+            true
+        }
+        fn takes_other_result(_: CoreResult<(), u8>) -> bool {
+            true
+        }
+
+        assert!(takes_anchor_result(TestResult::Ok(())));
+        assert!(takes_other_result(TestResult::Ok(())));
     }
 }
