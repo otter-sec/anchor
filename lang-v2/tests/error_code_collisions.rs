@@ -16,8 +16,7 @@
 //! being listed there, the match goes non-exhaustive and the test
 //! crate fails to compile — forcing a review.
 
-use anchor_lang::ErrorCode;
-use solana_program_error::ProgramError;
+use {anchor_lang::ErrorCode, solana_program_error::ProgramError};
 
 // Exhaustive variant list. The inner `exhaustiveness_check` fn uses a
 // non-wildcard match that the compiler verifies covers every variant
@@ -110,8 +109,7 @@ fn no_two_variants_share_a_custom_code() {
             custom_count += 1;
             if let Some((_, prior)) = seen.iter().find(|(k, _)| *k == n) {
                 panic!(
-                    "Custom error code collision: {} maps to Custom({}) — \
-                     already claimed by {}",
+                    "Custom error code collision: {} maps to Custom({}) — already claimed by {}",
                     label, n, prior
                 );
             }
@@ -141,9 +139,8 @@ fn custom_codes_are_in_reserved_ranges() {
             let in_miscellaneous = (4100..=4999).contains(&n);
             assert!(
                 in_constraints || in_requires || in_miscellaneous,
-                "ErrorCode::{} maps to Custom({}), outside the documented \
-                 ranges [2000-2499] (constraints), [2500-2999] (require!), and \
-                 [4100-4999] (miscellaneous)",
+                "ErrorCode::{} maps to Custom({}), outside the documented ranges [2000-2499] \
+                 (constraints), [2500-2999] (require!), and [4100-4999] (miscellaneous)",
                 label,
                 n
             );

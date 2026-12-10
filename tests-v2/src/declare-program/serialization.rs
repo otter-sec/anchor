@@ -26,7 +26,7 @@ fn declared_program_type_serialization_controls_account_traits() {
         T: anchor_lang::Owner
             + anchor_lang::Discriminator
             + anchor_lang::AccountDeserialize
-            + anchor_lang::IdlAccountType
+            + anchor_lang::idl_build::IdlAccountType
             + anchor_lang::AnchorSerialize
             + anchor_lang::AnchorDeserialize,
     {
@@ -38,7 +38,7 @@ fn declared_program_type_serialization_controls_account_traits() {
             + anchor_lang::Discriminator
             + anchor_lang::AnchorSerialize
             + anchor_lang::AnchorDeserialize,
-        anchor_lang::accounts::BorshAccount<T>: anchor_lang::IdlAccountType,
+        anchor_lang::accounts::BorshAccount<T>: anchor_lang::idl_build::IdlAccountType,
     {
     }
 
@@ -64,12 +64,12 @@ fn declared_program_type_serialization_controls_account_traits() {
     assert_pod::<serialization::PackedUnsafeAccount>();
 
     assert!(
-        <serialization::ImplicitBorshAccount as anchor_lang::IdlAccountType>::__IDL_ACCOUNT_ENTRY
+        <serialization::ImplicitBorshAccount as anchor_lang::idl_build::IdlAccountType>::__IDL_ACCOUNT_ENTRY
             .expect("declared account type should have an IDL account entry")
             .contains("\"name\":\"ImplicitBorshAccount\"")
     );
     assert!(
-        <serialization::ImplicitBorshAccount as anchor_lang::IdlAccountType>::__IDL_TYPE_DEF
+        <serialization::ImplicitBorshAccount as anchor_lang::idl_build::IdlAccountType>::__IDL_TYPE_DEF
             .expect("declared account type should have an IDL type definition")
             .contains("\"name\":\"ImplicitBorshAccount\"")
     );
@@ -135,8 +135,14 @@ fn declared_program_type_serialization_controls_account_traits() {
     // `bytemuckunsafe` must accept layouts that fail safe Pod checks:
     // non-Pod `bool` plus repr(C) padding after it, and the v1 default
     // packed layout when the IDL omits repr.
-    assert_eq!(core::mem::size_of::<serialization::PaddedUnsafeAccount>(), 16);
-    assert_eq!(core::mem::align_of::<serialization::PaddedUnsafeAccount>(), 8);
+    assert_eq!(
+        core::mem::size_of::<serialization::PaddedUnsafeAccount>(),
+        16
+    );
+    assert_eq!(
+        core::mem::align_of::<serialization::PaddedUnsafeAccount>(),
+        8
+    );
     let mut padded_bytes = [0u8; 16];
     padded_bytes[0] = 1;
     padded_bytes[8..16].copy_from_slice(&0x0102_0304_0506_0708u64.to_le_bytes());
@@ -145,8 +151,14 @@ fn declared_program_type_serialization_controls_account_traits() {
     assert!(padded.flag);
     assert_eq!(padded.wide, 0x0102_0304_0506_0708);
 
-    assert_eq!(core::mem::size_of::<serialization::PackedUnsafeAccount>(), 9);
-    assert_eq!(core::mem::align_of::<serialization::PackedUnsafeAccount>(), 1);
+    assert_eq!(
+        core::mem::size_of::<serialization::PackedUnsafeAccount>(),
+        9
+    );
+    assert_eq!(
+        core::mem::align_of::<serialization::PackedUnsafeAccount>(),
+        1
+    );
     let mut packed_bytes = [0u8; 9];
     packed_bytes[0] = 7;
     packed_bytes[1..9].copy_from_slice(&99u64.to_le_bytes());
@@ -164,8 +176,7 @@ fn declared_account_deserialize_unchecked_skips_discriminator_prefix() {
         label: "decoded".to_string(),
         items: anchor_lang::Vec::from([5, 6, 7]),
     };
-    let payload =
-        anchor_lang::wincode::config::serialize(&original, BORSH_CONFIG).unwrap();
+    let payload = anchor_lang::wincode::config::serialize(&original, BORSH_CONFIG).unwrap();
     let mut bytes = Vec::from(serialization::ImplicitBorshAccount::DISCRIMINATOR);
     bytes.extend_from_slice(&payload);
 
@@ -176,7 +187,10 @@ fn declared_account_deserialize_unchecked_skips_discriminator_prefix() {
     assert_eq!(decoded.count, original.count);
     assert_eq!(decoded.label, original.label);
     assert_eq!(decoded.items, original.items);
-    assert!(buf.is_empty(), "decoder should consume the full account buffer");
+    assert!(
+        buf.is_empty(),
+        "decoder should consume the full account buffer"
+    );
 }
 
 #[test]
@@ -186,8 +200,7 @@ fn declared_account_deserialize_rejects_wrong_discriminator() {
         label: "wrong-disc".to_string(),
         items: anchor_lang::Vec::from([8, 9]),
     };
-    let payload =
-        anchor_lang::wincode::config::serialize(&original, BORSH_CONFIG).unwrap();
+    let payload = anchor_lang::wincode::config::serialize(&original, BORSH_CONFIG).unwrap();
     let mut bytes = vec![0u8; serialization::ImplicitBorshAccount::DISCRIMINATOR.len()];
     bytes.extend_from_slice(&payload);
 

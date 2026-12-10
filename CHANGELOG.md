@@ -12,12 +12,19 @@ The minor version will be incremented upon a breaking change and the patch versi
 
 ### Features
 
+- `declare_program!` exposes nested account groups through `accounts::nested` and `cpi::accounts::nested`.
+- lang-v2: Avoid writing-back `BorshAccount` data if unchanged ([#5369](https://github.com/otter-sec/anchor/pull/5369)).
+
 ### Fixes
 
 - lang-v2: Stop exporting `__anchor_dispatch` from a `cpi` build, so a caller no longer links the callee's handlers and two levels of `cpi` dependencies link ([#5254](https://github.com/otter-sec/anchor/pull/5254)).
-- lang-v2: Avoid writing-back `BorshAccount` data if unchanged ([#5369](https://github.com/otter-sec/anchor/pull/5369)).
 
 ### Breaking
+
+- Anchor v2 removes `AccountLoader` and moves `AccountCursor` to the hidden macro support namespace.
+- Anchor v2 moves `IdlAccountType` out of the root and prelude into the hidden `idl_build` module.
+- `declare_program!` makes its generated `__program` handler stubs private.
+- Anchor SPL v2 removes the `token_2022_cpi` re-export. For raw CPI instructions, depend on `pinocchio-token-2022` directly.
 
 ## [2.0.0-rc.4] - 2026-11-14
 

@@ -8,8 +8,10 @@ use {
         Discriminator, ErrorCode, Nested, Owner, TryAccounts,
     },
     core::{mem::size_of, ptr},
-    pinocchio::address::Address,
-    pinocchio::account::{MAX_PERMITTED_DATA_INCREASE, RuntimeAccount},
+    pinocchio::{
+        account::{RuntimeAccount, MAX_PERMITTED_DATA_INCREASE},
+        address::Address,
+    },
     solana_program_error::ProgramError,
 };
 
@@ -181,9 +183,8 @@ fn build_dispatch_input<const N: usize>(accounts: &[&AccountBuffer<N>]) -> Vec<u
         }
 
         let raw = account.raw();
-        let header = unsafe {
-            core::slice::from_raw_parts(raw as *const u8, size_of::<RuntimeAccount>())
-        };
+        let header =
+            unsafe { core::slice::from_raw_parts(raw as *const u8, size_of::<RuntimeAccount>()) };
         bytes.extend_from_slice(header);
         bytes.extend_from_slice(account.read_data());
         bytes.extend(core::iter::repeat_n(0u8, MAX_PERMITTED_DATA_INCREASE));
@@ -336,16 +337,12 @@ fn nested_try_accounts_runs_inner_updates_once() {
     let counter = counter_account(0);
     let views = [unsafe { counter.view() }];
 
-    let (mut accounts, _, _) = OuterNestedIncrement::try_accounts(
-        &Address::new_from_array(PROGRAM_ID),
-        &views,
-        &[],
-    )
-    .expect("nested try_accounts should succeed");
+    let (mut accounts, _, _) =
+        OuterNestedIncrement::try_accounts(&Address::new_from_array(PROGRAM_ID), &views, &[])
+            .expect("nested try_accounts should succeed");
 
     assert_eq!(
-        accounts.inner.counter.value,
-        1,
+        accounts.inner.counter.value, 1,
         "nested update hooks should run exactly once"
     );
 

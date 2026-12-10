@@ -38,7 +38,8 @@ pub trait SysvarId {
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a sysvar Anchor can load",
     label = "unsupported sysvar",
-    note = "A sysvar needs both `SysvarId` (its well-known address) and `SysvarLoad` (how to read its value)."
+    note = "A sysvar needs both `SysvarId` (its well-known address) and `SysvarLoad` (how to read \
+            its value)."
 )]
 pub trait SysvarLoad: SysvarId + Sized {
     /// Read the sysvar's value.
@@ -245,7 +246,7 @@ impl<T: SysvarLoad> crate::ToCpiHandleMut for Sysvar<T> {
 }
 
 #[doc(hidden)]
-impl<T: SysvarLoad> crate::IdlAccountType for Sysvar<T> {
+impl<T: SysvarLoad> crate::idl_build::IdlAccountType for Sysvar<T> {
     const __IDL_ADDRESS: Option<&'static str> = if T::IDL_ADDRESS.is_empty() {
         None
     } else {

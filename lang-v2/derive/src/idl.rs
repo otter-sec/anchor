@@ -672,7 +672,7 @@ pub fn build_accounts_emission(fields: &[AccountsJsonField<'_>]) -> TokenStream2
                     }
                 } else {
                     quote! {
-                        let __addr = <#ty as anchor_lang::IdlAccountType>::__IDL_ADDRESS;
+                        let __addr = <#ty as anchor_lang::idl_build::IdlAccountType>::__IDL_ADDRESS;
                         let __addr_json: anchor_lang::__idl::string::String = match __addr {
                             Some(a) => anchor_lang::__idl::format!(
                                 ",\"address\":{}",
@@ -687,7 +687,7 @@ pub fn build_accounts_emission(fields: &[AccountsJsonField<'_>]) -> TokenStream2
                         // Trait-const OR compile-time init_signer flag.
                         // Kept separate so a Signer + init-without-seeds
                         // combo still renders exactly one `"signer":true`.
-                        let __signer = <#ty as anchor_lang::IdlAccountType>::__IDL_IS_SIGNER
+                        let __signer = <#ty as anchor_lang::idl_build::IdlAccountType>::__IDL_IS_SIGNER
                             || #init_signer;
                         let __signer_json: &str = if __signer { ",\"signer\":true" } else { "" };
                         #addr_json_expr
@@ -1755,7 +1755,10 @@ mod tests {
 
         // A user type named `PodU8` is still a defined type
         let ty: Type = syn::parse_quote!(crate::models::PodU8);
-        assert_eq!(rust_type_to_idl_value(&ty), json!({ "defined": { "name": "PodU8" } }));
+        assert_eq!(
+            rust_type_to_idl_value(&ty),
+            json!({ "defined": { "name": "PodU8" } })
+        );
     }
 
     #[test]

@@ -48,7 +48,12 @@ fn run_cargo_check(
         .arg(crate_dir.join("Cargo.toml"))
         .env("CARGO_TARGET_DIR", target_dir)
         .output()
-        .unwrap_or_else(|err| panic!("failed to run cargo check for {}: {err}", crate_dir.display()))
+        .unwrap_or_else(|err| {
+            panic!(
+                "failed to run cargo check for {}: {err}",
+                crate_dir.display()
+            )
+        })
 }
 
 fn setup_case(case_name: &str, constant_name: &str) -> (PathBuf, PathBuf, PathBuf) {

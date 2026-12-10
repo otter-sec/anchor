@@ -5,8 +5,8 @@
 //! compilation with an unsatisfied `IdlAccountType` bound.
 
 use {
+    anchor_lang::idl_build::IdlAccountType,
     anchor_lang_idl_spec::{IdlArrayLen, IdlDefinedFields, IdlType, IdlTypeDef, IdlTypeDefTy},
-    anchor_lang::IdlAccountType,
 };
 
 #[test]

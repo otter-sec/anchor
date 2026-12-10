@@ -155,9 +155,7 @@ where
         let zero_len = serialized_len
             .saturating_sub(new_serialized_len)
             .min(payload.len());
-        if zero_len != 0 {
-            unsafe { sol_memset(&mut payload[..zero_len], 0, zero_len) };
-        }
+        unsafe { sol_memset(&mut payload[..zero_len], 0, zero_len) };
         Ok(new_serialized_len)
     }
 
@@ -528,9 +526,9 @@ where
 }
 
 #[doc(hidden)]
-impl<T, S> crate::IdlAccountType for SerializedAccount<T, S>
+impl<T, S> crate::idl_build::IdlAccountType for SerializedAccount<T, S>
 where
-    T: Owner + Discriminator + crate::IdlAccountType,
+    T: Owner + Discriminator + crate::idl_build::IdlAccountType,
     S: AnchorAccountSerialize<T>,
 {
     const __IDL_ACCOUNT_ENTRY: Option<&'static str> = T::__IDL_ACCOUNT_ENTRY;

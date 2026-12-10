@@ -54,7 +54,7 @@ jobs:
           path: ${{ env.CARGO_CACHE_PATH }}
           key: cargo-${{ runner.os }}-cargo-build-${{ hashFiles('**/Cargo.lock') }}
       - run: cargo build
-      - run: rustup component add --toolchain nightly-x86_64-unknown-linux-gnu rustfmt && cargo +nightly fmt -- --check
+      - run: make fmt-check
       - run: cargo clippy --all-targets -- -D warnings
       - run: ./.github/scripts/check-solana-program-version.sh
       # FIXME: Enable `idl-build`

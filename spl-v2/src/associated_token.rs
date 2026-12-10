@@ -12,6 +12,7 @@
 
 extern crate alloc;
 
+pub use anchor_lang::programs::AssociatedToken;
 #[cfg(feature = "guardrails")]
 use anchor_lang::require;
 use {
@@ -19,8 +20,6 @@ use {
     solana_address::Address,
     solana_program_error::ProgramError,
 };
-
-pub use anchor_lang::programs::AssociatedToken;
 
 pub const ID: Address = anchor_lang::address!("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
 

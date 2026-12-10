@@ -305,8 +305,8 @@ where
     fn assert_mutable(&self) {
         if !self.is_mutable {
             panic!(
-                "Tried to mutate `Slab<H, T>` through a read-only load. Add `#[account(mut)]` \
-                 to your accounts struct."
+                "Tried to mutate `Slab<H, T>` through a read-only load. Add `#[account(mut)]` to \
+                 your accounts struct."
             );
         }
     }
@@ -497,8 +497,8 @@ where
     #[allow(dead_code)]
     const _NONZERO_TAIL: () = assert!(
         core::mem::size_of::<T>() > 0,
-        "Slab tail item type must be non-zero-sized; use Account<H> / Slab<H, HeaderOnly> \
-         for header-only accounts",
+        "Slab tail item type must be non-zero-sized; use Account<H> / Slab<H, HeaderOnly> for \
+         header-only accounts",
     );
 
     // -----------------------------------------------------------------------
@@ -1111,9 +1111,9 @@ where
 }
 
 #[doc(hidden)]
-impl<H, T> crate::IdlAccountType for Slab<H, T>
+impl<H, T> crate::idl_build::IdlAccountType for Slab<H, T>
 where
-    H: Pod + Zeroable + SlabSchema + crate::IdlAccountType,
+    H: Pod + Zeroable + SlabSchema + crate::idl_build::IdlAccountType,
 {
     // IDL currently exposes only the header shape. The dynamic tail cannot be
     // represented faithfully in the existing spec because `Slab` stores

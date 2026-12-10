@@ -86,4 +86,4 @@ impl<T: Ids> crate::ToCpiHandleMut for Interface<T> {
 }
 
 #[doc(hidden)]
-impl<T: Ids> crate::IdlAccountType for Interface<T> {}
+impl<T: Ids> crate::idl_build::IdlAccountType for Interface<T> {}

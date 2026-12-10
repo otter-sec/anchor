@@ -15,11 +15,11 @@
 //!
 //! Run: `cargo +nightly miri test -p anchor-lang --test miri_slab_alignment`
 
-use anchor_lang::testing::AccountBuffer;
-
-use anchor_lang::{accounts::Slab, AnchorAccount, Discriminator, Owner};
-use bytemuck::{Pod, Zeroable};
-use pinocchio::address::Address;
+use {
+    anchor_lang::{accounts::Slab, testing::AccountBuffer, AnchorAccount, Discriminator, Owner},
+    bytemuck::{Pod, Zeroable},
+    pinocchio::address::Address,
+};
 
 const PROGRAM_ID: [u8; 32] = [0x42; 32];
 
@@ -84,8 +84,7 @@ fn slab_align1_push_pop_roundtrip() {
     buf.write_data(&data);
     buf.set_lamports(1_000_000_000);
     let view = unsafe { buf.view() };
-    let mut slab =
-        Slab::<HeaderAlign1, ItemAlign1>::load_mut(view).unwrap();
+    let mut slab = Slab::<HeaderAlign1, ItemAlign1>::load_mut(view).unwrap();
 
     // Push 3 items.
     let items = [
@@ -118,8 +117,7 @@ fn slab_align1_swap_remove_preserves_correctness() {
     buf.write_data(&data);
     buf.set_lamports(1_000_000_000);
     let view = unsafe { buf.view() };
-    let mut slab =
-        Slab::<HeaderAlign1, ItemAlign1>::load_mut(view).unwrap();
+    let mut slab = Slab::<HeaderAlign1, ItemAlign1>::load_mut(view).unwrap();
 
     let a = ItemAlign1([0xAA; 16]);
     let b = ItemAlign1([0xBB; 16]);

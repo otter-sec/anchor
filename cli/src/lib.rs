@@ -8839,12 +8839,9 @@ mod tests {
     fn oversized_idl_vec_length_is_rejected() {
         let idl = dummy_idl();
         let mut data: &[u8] = &[0xff, 0xff, 0xff, 0xff];
-        let err = deserialize_idl_type_to_json(
-            &IdlType::Vec(Box::new(IdlType::U8)),
-            &mut data,
-            &idl,
-        )
-        .unwrap_err();
+        let err =
+            deserialize_idl_type_to_json(&IdlType::Vec(Box::new(IdlType::U8)), &mut data, &idl)
+                .unwrap_err();
         assert_eq!(
             err.to_string(),
             "vec length 4294967295 exceeds remaining account data (0 bytes)"
@@ -8855,12 +8852,9 @@ mod tests {
     fn idl_vec_u8_decodes_when_count_fits() {
         let idl = dummy_idl();
         let mut data: &[u8] = &[0x02, 0x00, 0x00, 0x00, 0xaa, 0xbb];
-        let value = deserialize_idl_type_to_json(
-            &IdlType::Vec(Box::new(IdlType::U8)),
-            &mut data,
-            &idl,
-        )
-        .unwrap();
+        let value =
+            deserialize_idl_type_to_json(&IdlType::Vec(Box::new(IdlType::U8)), &mut data, &idl)
+                .unwrap();
         assert_eq!(value, json!([0xaa, 0xbb]));
         assert!(data.is_empty());
     }
@@ -8869,12 +8863,9 @@ mod tests {
     fn idl_vec_u8_decodes_when_count_equals_remaining() {
         let idl = dummy_idl();
         let mut data: &[u8] = &[0x03, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03];
-        let value = deserialize_idl_type_to_json(
-            &IdlType::Vec(Box::new(IdlType::U8)),
-            &mut data,
-            &idl,
-        )
-        .unwrap();
+        let value =
+            deserialize_idl_type_to_json(&IdlType::Vec(Box::new(IdlType::U8)), &mut data, &idl)
+                .unwrap();
         assert_eq!(value, json!([1, 2, 3]));
     }
 
@@ -8882,12 +8873,9 @@ mod tests {
     fn idl_vec_leaves_trailing_bytes() {
         let idl = dummy_idl();
         let mut data: &[u8] = &[0x01, 0x00, 0x00, 0x00, 0x07, 0x99];
-        let value = deserialize_idl_type_to_json(
-            &IdlType::Vec(Box::new(IdlType::U8)),
-            &mut data,
-            &idl,
-        )
-        .unwrap();
+        let value =
+            deserialize_idl_type_to_json(&IdlType::Vec(Box::new(IdlType::U8)), &mut data, &idl)
+                .unwrap();
         assert_eq!(value, json!([7]));
         assert_eq!(data, &[0x99]);
     }
