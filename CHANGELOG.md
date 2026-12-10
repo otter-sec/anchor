@@ -13,6 +13,7 @@ The minor version will be incremented upon a breaking change and the patch versi
 ### Features
 
 - `declare_program!` exposes nested account groups through `accounts::nested` and `cpi::accounts::nested`.
+- Anchor v2's `Result<T, E>` alias accepts a custom error type and defaults to `ProgramError` when used as `Result<T>` ([#5409](https://github.com/otter-sec/anchor/pull/5409)).
 
 ### Fixes
 
