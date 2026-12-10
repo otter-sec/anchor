@@ -210,6 +210,11 @@ pub mod constraints {
     ) -> Result<()> {
         Ok(())
     }
+
+    #[discrim = 21]
+    pub fn check_multiple_addresses(_ctx: &mut Context<CheckMultipleAddresses>) -> Result<()> {
+        Ok(())
+    }
 }
 
 // -- Accounts structs --------------------------------------------------------
@@ -433,6 +438,17 @@ pub struct CheckAddressFieldPath {
     pub authority: UncheckedAccount,
 }
 
+#[derive(Accounts)]
+pub struct CheckMultipleAddresses {
+    pub first: Account<Data>,
+    pub second: Account<Data>,
+    #[account(
+        address = first.authority @ MyErr::BadFirst,
+        address = second.authority @ MyErr::BadSecond,
+    )]
+    pub authority: UncheckedAccount,
+}
+
 /// Fixture for the non-v1-encodable dotted-path shape: the subfield name
 /// (`authority`) differs from the field holding the constraint
 /// (`owner`), so no `has_one` spelling can express the check. IDL
@@ -587,6 +603,45 @@ mod idl_tests {
             assert_eq!(owner.name, "owner");
             assert!(owner.relations.is_empty());
             assert_eq!(owner.address.as_deref(), Some("data.authority"));
+        }
+
+        #[test]
+        #[cfg_attr(miri, ignore = "spawns the generated IDL printer as a subprocess")]
+        fn repeated_field_paths_emit_both_relations_in_program_idl_json() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "__anchor_private_idl::__anchor_private_print_idl_program",
+                    "--nocapture",
+                ])
+                .output()
+                .expect("run the generated IDL printer");
+            let stdout = String::from_utf8(output.stdout).expect("IDL printer output is UTF-8");
+            assert!(
+                output.status.success(),
+                "IDL printer failed:\n{stdout}\n{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            let (program_json, _) = stdout
+                .split_once("--- IDL begin program ---\n")
+                .and_then(|(_, rest)| rest.split_once("\n--- IDL end program ---"))
+                .expect("find the emitted program JSON");
+            let program: serde_json::Value =
+                serde_json::from_str(program_json).expect("parse the emitted program JSON");
+            let instruction = program["instructions"]
+                .as_array()
+                .expect("program instructions")
+                .iter()
+                .find(|instruction| instruction["name"] == "check_multiple_addresses")
+                .expect("check_multiple_addresses instruction");
+            assert_eq!(
+                instruction["accounts"],
+                serde_json::json!([
+                    { "name": "first" },
+                    { "name": "second" },
+                    { "name": "authority", "relations": ["first", "second"] }
+                ])
+            );
         }
 
         #[test]
