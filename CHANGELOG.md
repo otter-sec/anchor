@@ -47,6 +47,7 @@ The minor version will be incremented upon a breaking change and the patch versi
 - cli: Cap decompressed IDL size at 16 MiB in `anchor legacy-idl fetch`, and return an error instead of panicking when the account's declared IDL length exceeds its data ([#5261](https://github.com/otter-sec/anchor/pull/5261)).
 - ts: Reject truncated fixed-width borsh values instead of decoding them to a smaller number or a different address ([#5321](https://github.com/otter-sec/anchor/pull/5321)).
 - cli: Prevent --final from transferring the upgrade authority to a new pubkey ([#5296](https://github.com/otter-sec/anchor/pull/5296)).
+- cli: Restore the toolchain when a command exits early ([#5309](https://github.com/otter-sec/anchor/pull/5309)).
 - lang: Keep the generic parameters of enums in `#[derive(InitSpace)]`, so a generic enum compiles ([#5377](https://github.com/otter-sec/anchor/pull/5377)).
 
 ### Breaking
