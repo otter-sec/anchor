@@ -429,11 +429,9 @@ fn fake_token_account(
 
 fn try_reuse(target: &AccountBuffer<128>, payer: &AccountBuffer<128>) -> Result<(), ProgramError> {
     let system_program = program_account(System::id());
-    let views = [
-        unsafe { target.view() },
-        unsafe { payer.view() },
-        unsafe { system_program.view() },
-    ];
+    let views = [unsafe { target.view() }, unsafe { payer.view() }, unsafe {
+        system_program.view()
+    }];
     SeedlessReuseUnchecked::try_accounts(&Address::new_from_array(PROGRAM_ID), &views, &[])
         .map(|_| ())
 }
@@ -452,8 +450,7 @@ fn try_reuse_fake_mint(
         unsafe { token_program.view() },
         unsafe { system_program.view() },
     ];
-    ReuseFakeMint::try_accounts(&Address::new_from_array(PROGRAM_ID), &views, &[])
-        .map(|_| ())
+    ReuseFakeMint::try_accounts(&Address::new_from_array(PROGRAM_ID), &views, &[]).map(|_| ())
 }
 
 fn try_reuse_fake_mint_with_freeze_authority(
@@ -496,8 +493,7 @@ fn try_reuse_fake_token(
         unsafe { token_program.view() },
         unsafe { system_program.view() },
     ];
-    ReuseFakeToken::try_accounts(&Address::new_from_array(PROGRAM_ID), &views, &[])
-        .map(|_| ())
+    ReuseFakeToken::try_accounts(&Address::new_from_array(PROGRAM_ID), &views, &[]).map(|_| ())
 }
 
 #[test]

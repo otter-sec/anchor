@@ -15,8 +15,7 @@ use {
 
 declare_id!("Acc1111111111111111111111111111111111111111");
 
-const PROGRAM_OWNER: Address =
-    anchor_lang::address!("Acc1111111111111111111111111111111111111111");
+const PROGRAM_OWNER: Address = anchor_lang::address!("Acc1111111111111111111111111111111111111111");
 const SYSTEM_SEED: &str = "anchor-v2-seed";
 const SYSTEM_TRANSFER_SEED: &str = "anchor-v2-transfer";
 

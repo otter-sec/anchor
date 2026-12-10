@@ -993,8 +993,11 @@ impl From<CapacityError> for solana_program_error::ProgramError {
 #[cfg(test)]
 mod tests {
     extern crate alloc;
-    use {super::*, alloc::format};
-    use core::mem::{align_of, offset_of, size_of};
+    use {
+        super::*,
+        alloc::format,
+        core::mem::{align_of, offset_of, size_of},
+    };
 
     #[repr(C)]
     struct PodVecU8Layout {

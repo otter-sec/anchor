@@ -404,11 +404,8 @@ pub fn handle_program_log<T: anchor_lang::Event + anchor_lang::AnchorDeserialize
             .starts_with(T::DISCRIMINATOR)
             .then(|| {
                 let data = &log_bytes[T::DISCRIMINATOR.len()..];
-                anchor_lang::wincode::config::deserialize::<T, _>(
-                    data,
-                    anchor_lang::BORSH_CONFIG,
-                )
-                .map_err(|e| ClientError::LogParseError(e.to_string()))
+                anchor_lang::wincode::config::deserialize::<T, _>(data, anchor_lang::BORSH_CONFIG)
+                    .map_err(|e| ClientError::LogParseError(e.to_string()))
             })
             .transpose()?;
 
