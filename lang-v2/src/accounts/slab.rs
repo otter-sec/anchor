@@ -1,6 +1,7 @@
 use {
     super::slab_hooks::{SlabInit, SlabSchema},
     crate::{require, AccountInitialize, AnchorAccount, Discriminator, Id},
+    anchor_lang::{GetAddress, GetOptionalAddress},
     bytemuck::{Pod, Zeroable},
     core::{
         marker::PhantomData,
@@ -12,7 +13,6 @@ use {
     },
     solana_program_error::ProgramError,
 };
-
 // SlabSchema / SlabInit (bytes-level hooks Slab invokes on `H`) live in
 // `accounts::slab_hooks`. The forwards below tie them + the
 // wrapper-level `AccountInitialize` together.
@@ -305,8 +305,8 @@ where
     fn assert_mutable(&self) {
         if !self.is_mutable {
             panic!(
-                "Tried to mutate `Slab<H, T>` through a read-only load. Add `#[account(mut)]` \
-                 to your accounts struct."
+                "Tried to mutate `Slab<H, T>` through a read-only load. Add `#[account(mut)]` to \
+                 your accounts struct."
             );
         }
     }
@@ -497,8 +497,8 @@ where
     #[allow(dead_code)]
     const _NONZERO_TAIL: () = assert!(
         core::mem::size_of::<T>() > 0,
-        "Slab tail item type must be non-zero-sized; use Account<H> / Slab<H, HeaderOnly> \
-         for header-only accounts",
+        "Slab tail item type must be non-zero-sized; use Account<H> / Slab<H, HeaderOnly> for \
+         header-only accounts",
     );
 
     // -----------------------------------------------------------------------
@@ -994,6 +994,26 @@ where
             }
         }
         Ok(())
+    }
+}
+
+impl<H, T> GetOptionalAddress for Slab<H, T>
+where
+    H: Pod + SlabSchema,
+{
+    #[inline(always)]
+    fn get_optional_address(&self) -> Option<&'_ Address> {
+        Some(self.address())
+    }
+}
+
+impl<H, T> GetAddress for Slab<H, T>
+where
+    H: Pod + Zeroable + SlabSchema,
+{
+    #[inline(always)]
+    fn get_address(&self) -> &'_ Address {
+        self.address()
     }
 }
 

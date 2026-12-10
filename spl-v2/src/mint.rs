@@ -8,7 +8,7 @@ use {
     anchor_lang::{
         accounts::{Account, SlabInit, SlabSchema},
         programs::Token,
-        require, require_eq, AccountConstraint, Id,
+        require, require_eq, AccountConstraint, ErrorCode, GetOptionalAddress, Id,
     },
     bytemuck::{Pod, Zeroable},
     pinocchio::account::AccountView,
@@ -182,10 +182,12 @@ pub struct FreezeAuthorityConstraint;
 pub struct DecimalsConstraint;
 pub struct TokenProgramConstraint;
 
-impl AccountConstraint<Account<Mint>> for AuthorityConstraint {
-    type Value = Address;
+impl<T: GetOptionalAddress> AccountConstraint<Account<Mint>, T> for AuthorityConstraint {
     #[inline(always)]
-    fn check(account: &Account<Mint>, expected: &Address) -> Result<(), ProgramError> {
+    fn check(account: &Account<Mint>, expected: T) -> Result<(), ProgramError> {
+        let expected = expected
+            .get_optional_address()
+            .ok_or(ErrorCode::ConstraintAccountIsNone)?;
         require_eq!(
             account.mint_authority(),
             Some(expected),
@@ -195,10 +197,12 @@ impl AccountConstraint<Account<Mint>> for AuthorityConstraint {
     }
 }
 
-impl AccountConstraint<Account<Mint>> for FreezeAuthorityConstraint {
-    type Value = Address;
+impl<T: GetOptionalAddress> AccountConstraint<Account<Mint>, T> for FreezeAuthorityConstraint {
     #[inline(always)]
-    fn check(account: &Account<Mint>, expected: &Address) -> Result<(), ProgramError> {
+    fn check(account: &Account<Mint>, expected: T) -> Result<(), ProgramError> {
+        let expected = expected
+            .get_optional_address()
+            .ok_or(ErrorCode::ConstraintAccountIsNone)?;
         require_eq!(
             account.freeze_authority(),
             Some(expected),
@@ -209,13 +213,12 @@ impl AccountConstraint<Account<Mint>> for FreezeAuthorityConstraint {
 }
 
 /// `mint::decimals = 6` — non-address constraint, compares u8.
-impl AccountConstraint<Account<Mint>> for DecimalsConstraint {
-    type Value = u8;
+impl AccountConstraint<Account<Mint>, u8> for DecimalsConstraint {
     #[inline(always)]
-    fn check(account: &Account<Mint>, expected: &u8) -> Result<(), ProgramError> {
+    fn check(account: &Account<Mint>, expected: u8) -> Result<(), ProgramError> {
         require_eq!(
             account.decimals(),
-            *expected,
+            expected,
             ProgramError::InvalidAccountData
         );
         Ok(())
@@ -223,10 +226,12 @@ impl AccountConstraint<Account<Mint>> for DecimalsConstraint {
 }
 
 /// `mint::token_program = token_program` — check mint is owned by given program.
-impl AccountConstraint<Account<Mint>> for TokenProgramConstraint {
-    type Value = Address;
+impl<T: GetOptionalAddress> AccountConstraint<Account<Mint>, T> for TokenProgramConstraint {
     #[inline(always)]
-    fn check(account: &Account<Mint>, expected: &Address) -> Result<(), ProgramError> {
+    fn check(account: &Account<Mint>, expected: T) -> Result<(), ProgramError> {
+        let expected = expected
+            .get_optional_address()
+            .ok_or(ErrorCode::ConstraintAccountIsNone)?;
         require!(
             AsRef::<AccountView>::as_ref(account).owned_by(expected),
             ProgramError::IllegalOwner

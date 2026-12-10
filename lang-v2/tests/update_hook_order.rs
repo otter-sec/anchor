@@ -8,8 +8,10 @@ use {
         Discriminator, ErrorCode, Nested, Owner, TryAccounts,
     },
     core::{mem::size_of, ptr},
-    pinocchio::address::Address,
-    pinocchio::account::{MAX_PERMITTED_DATA_INCREASE, RuntimeAccount},
+    pinocchio::{
+        account::{RuntimeAccount, MAX_PERMITTED_DATA_INCREASE},
+        address::Address,
+    },
     solana_program_error::ProgramError,
 };
 
@@ -50,12 +52,12 @@ mod role {
 
     pub struct SetAuthorityConstraint;
 
-    impl AccountConstraint<BorshAccount<Vault>> for SetAuthorityConstraint {
-        type Value = pinocchio::account::AccountView;
-
+    impl AccountConstraint<BorshAccount<Vault>, &pinocchio::account::AccountView>
+        for SetAuthorityConstraint
+    {
         fn update(
             account: &mut BorshAccount<Vault>,
-            new_authority: &Self::Value,
+            new_authority: &pinocchio::account::AccountView,
         ) -> Result<(), ProgramError> {
             account.current_authority = *new_authority.address();
             Ok(())
@@ -68,16 +70,14 @@ mod counter_ns {
 
     pub struct IncrementConstraint;
 
-    impl AccountConstraint<BorshAccount<StepCounter>> for IncrementConstraint {
-        type Value = u64;
-
+    impl AccountConstraint<BorshAccount<StepCounter>, u64> for IncrementConstraint {
         fn update(
             account: &mut BorshAccount<StepCounter>,
-            amount: &Self::Value,
+            amount: u64,
         ) -> Result<(), ProgramError> {
             account.value = account
                 .value
-                .checked_add(*amount)
+                .checked_add(amount)
                 .ok_or(ProgramError::ArithmeticOverflow)?;
             Ok(())
         }
@@ -181,9 +181,8 @@ fn build_dispatch_input<const N: usize>(accounts: &[&AccountBuffer<N>]) -> Vec<u
         }
 
         let raw = account.raw();
-        let header = unsafe {
-            core::slice::from_raw_parts(raw as *const u8, size_of::<RuntimeAccount>())
-        };
+        let header =
+            unsafe { core::slice::from_raw_parts(raw as *const u8, size_of::<RuntimeAccount>()) };
         bytes.extend_from_slice(header);
         bytes.extend_from_slice(account.read_data());
         bytes.extend(core::iter::repeat_n(0u8, MAX_PERMITTED_DATA_INCREASE));
@@ -336,16 +335,12 @@ fn nested_try_accounts_runs_inner_updates_once() {
     let counter = counter_account(0);
     let views = [unsafe { counter.view() }];
 
-    let (mut accounts, _, _) = OuterNestedIncrement::try_accounts(
-        &Address::new_from_array(PROGRAM_ID),
-        &views,
-        &[],
-    )
-    .expect("nested try_accounts should succeed");
+    let (mut accounts, _, _) =
+        OuterNestedIncrement::try_accounts(&Address::new_from_array(PROGRAM_ID), &views, &[])
+            .expect("nested try_accounts should succeed");
 
     assert_eq!(
-        accounts.inner.counter.value,
-        1,
+        accounts.inner.counter.value, 1,
         "nested update hooks should run exactly once"
     );
 

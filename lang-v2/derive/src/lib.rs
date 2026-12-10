@@ -508,6 +508,7 @@ fn impl_to_cpi_accounts(input: &DeriveInput) -> TokenStream2 {
     });
 
     quote! {
+        #[automatically_derived]
         impl #impl_generics anchor_lang::ToCpiAccounts<#cpi_lifetime>
             for #name #ty_generics #where_clause
         {
@@ -1484,6 +1485,7 @@ fn impl_accounts(input: &DeriveInput) -> TokenStream2 {
             #[derive(Clone)]
             pub struct #bumps_name { #(#bump_fields,)* }
 
+            #[automatically_derived]
             impl ::core::default::Default for #bumps_name
             where
                 #(#nested_bump_default_bounds,)*
@@ -2028,12 +2030,14 @@ fn impl_accounts(input: &DeriveInput) -> TokenStream2 {
                     pub _phantom: ::core::marker::PhantomData<&'a ()>,
                 },
                 quote! {
+                    #[automatically_derived]
                     impl<'a> #name<'a> {
                         #[inline]
                         pub const fn new() -> Self {
                             Self { _phantom: ::core::marker::PhantomData }
                         }
                     }
+                    #[automatically_derived]
                     impl<'a> ::core::default::Default for #name<'a> {
                         #[inline]
                         fn default() -> Self { Self::new() }
@@ -2065,6 +2069,7 @@ fn impl_accounts(input: &DeriveInput) -> TokenStream2 {
             #(#client_fields,)*
         }
         #[cfg(not(any(target_os = "solana", target_arch = "bpf")))]
+        #[automatically_derived]
         impl anchor_lang::ToAccountMetas for #resolved_name {
             fn to_account_metas(
                 &self,
@@ -2087,6 +2092,7 @@ fn impl_accounts(input: &DeriveInput) -> TokenStream2 {
                 #(#all_client_fields,)*
             }
             #[cfg(not(any(target_os = "solana", target_arch = "bpf")))]
+            #[automatically_derived]
             impl anchor_lang::ToAccountMetas for #name {
                 fn to_account_metas(
                     &self,
@@ -2098,6 +2104,7 @@ fn impl_accounts(input: &DeriveInput) -> TokenStream2 {
                 }
             }
             #resolved_struct
+            #[automatically_derived]
             impl #name {
                 #(#pda_fns)*
             }
@@ -2107,10 +2114,12 @@ fn impl_accounts(input: &DeriveInput) -> TokenStream2 {
 
         #bumps_def
 
+        #[automatically_derived]
         impl anchor_lang::Bumps for #name {
             type Bumps = #bumps_name;
         }
 
+        #[automatically_derived]
         impl anchor_lang::TryAccounts for #name {
             const HEADER_SIZE: usize = #header_size_expr;
 
@@ -2160,7 +2169,6 @@ fn impl_accounts(input: &DeriveInput) -> TokenStream2 {
                 Ok(())
             }
 
-            //
             #[inline(always)]
             fn exit_accounts<'ix>(&mut self, __ix_data: &'ix [u8]) -> anchor_lang::Result<()> {
                 #ix_deser
@@ -2182,6 +2190,7 @@ fn impl_accounts(input: &DeriveInput) -> TokenStream2 {
             not(any(target_os = "solana", target_arch = "bpf"))
         ))]
         #[doc(hidden)]
+        #[automatically_derived]
         impl #name {
             // Runtime-assembled accounts JSON: reads per-wrapper signer /
             // address trait consts, splices in compile-time flags.
@@ -2705,6 +2714,7 @@ pub fn derive_idl_type(input: TokenStream) -> TokenStream {
             not(any(target_os = "solana", target_arch = "bpf"))
         ))]
         #[doc(hidden)]
+        #[automatically_derived]
         impl #impl_generics anchor_lang::idl_build::IdlAccountType for #name #ty_generics #idl_where_clause {
             const __IDL_NAME: Option<&'static str> = Some(#name_str);
             const __IDL_GENERICS: usize = #idl_generics_len;
@@ -8560,11 +8570,13 @@ mod tests {
         let default_generated = impl_accounts(&default_input).to_string();
         assert!(
             default_generated.contains("pub const __ANCHOR_ACCOUNTS_PROGRAM_ID"),
-            "Accounts derive should expose the program id used for optional sentinels and default PDAs: {default_generated}"
+            "Accounts derive should expose the program id used for optional sentinels and default \
+             PDAs: {default_generated}"
         );
         assert!(
             default_generated.contains("crate :: ID"),
-            "unannotated Accounts should default the exposed program id to crate::ID: {default_generated}"
+            "unannotated Accounts should default the exposed program id to crate::ID: \
+             {default_generated}"
         );
 
         let override_input: syn::DeriveInput = syn::parse_quote! {
@@ -8633,7 +8645,8 @@ mod tests {
 
         assert!(
             !generated.contains("interface program_id does not match accounts_program_id"),
-            "executable programs share crate::ID by construction and should not emit the interface assertion: {generated}"
+            "executable programs share crate::ID by construction and should not emit the \
+             interface assertion: {generated}"
         );
     }
 
