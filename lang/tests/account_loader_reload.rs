@@ -77,3 +77,26 @@ fn load_mut_owner_changed_fails() {
         ErrorCode::AccountOwnedByWrongProgram.into()
     );
 }
+
+#[test]
+fn load_init_owner_changed_fails() {
+    let mut data = vec![0u8; ZcStruct::DISCRIMINATOR.len() + 8];
+    let mut lamports: u64 = 1;
+    let mut owner: Pubkey = crate::ID;
+    let owner_ptr: *mut Pubkey = &mut owner;
+
+    let key = Pubkey::new_unique();
+    let acc_info = AccountInfo::new(&key, false, true, &mut lamports, &mut data, &owner, false);
+    let loader: AccountLoader<ZcStruct> =
+        AccountLoader::try_from_unchecked(&crate::ID, &acc_info).unwrap();
+
+    // Simulate a CPI in which the owning program reassigns the account.
+    unsafe {
+        *owner_ptr = Pubkey::new_unique();
+    }
+
+    assert_eq!(
+        loader.load_init().unwrap_err(),
+        ErrorCode::AccountOwnedByWrongProgram.into()
+    );
+}
