@@ -2,6 +2,7 @@ use {
     crate::pda::{discover_program_id, precompute_pda, seeds_as_byte_literals},
     proc_macro2::TokenStream as TokenStream2,
     quote::{quote, quote_spanned},
+    std::collections::BTreeSet,
     syn::{
         ext::IdentExt, parse::ParseStream, spanned::Spanned, Attribute, Expr, Ident, Token, Type,
     },
@@ -1064,10 +1065,40 @@ fn validate_associated_token_init_refs(
 /// on `init_if_needed`, an already-existing account skips this block and
 /// therefore skips every init hook.
 fn wrap_init_body_with_constraints(
+    field_ident: &Ident,
+    field_summaries: &[FieldSummary],
     field_ty: &Type,
     attrs: &AccountAttrs,
     init_body: &TokenStream2,
 ) -> TokenStream2 {
+    let field_ident_string = field_ident.to_string();
+    let field_index = field_summaries
+        .iter()
+        .enumerate()
+        .find_map(|(i, s)| (s.name == field_ident_string).then_some(i))
+        .expect("Field not in idents");
+    let fields_to_map = field_summaries
+        .iter()
+        .take(field_index)
+        .chain(
+            field_summaries
+                .iter()
+                .filter(|s| !s.attrs.is_init && !s.attrs.is_init_if_needed),
+        )
+        .map(|s| &s.name)
+        .collect::<BTreeSet<_>>();
+    let field_maps = field_summaries
+        .iter()
+        .filter(|s| fields_to_map.contains(&s.name))
+        .map(|s| {
+            let ident = &s.name;
+            if s.attrs.is_mut {
+                quote! { let #ident = &mut #ident; }
+            } else {
+                quote! { let #ident = &#ident; }
+            }
+        })
+        .collect::<Vec<_>>();
     let init_calls: Vec<TokenStream2> = attrs
         .namespaced
         .iter()
@@ -1077,9 +1108,14 @@ fn wrap_init_body_with_constraints(
             let key = syn::Ident::new(&nc.key, proc_macro2::Span::call_site());
             let value = &nc.value;
             quote! {
-                <#ns::#key as anchor_lang::AccountConstraint<_, _>>::init(
-                    &mut __init, #value,
-                )?;
+                {
+                    #(#field_maps)*
+                    let #field_ident = &mut __init;
+                    let __arg = #value;
+                    <#ns::#key as anchor_lang::AccountConstraint<_, _>>::init(
+                        #field_ident, __arg,
+                    )?;
+                }
             }
         })
         .collect();
@@ -2478,8 +2514,13 @@ pub fn parse_field(
                     true,
                 )?
             };
-            let init_body_with_constraints =
-                wrap_init_body_with_constraints(inner_ty, &attrs, &init_body);
+            let init_body_with_constraints = wrap_init_body_with_constraints(
+                field_name,
+                field_summaries,
+                inner_ty,
+                &attrs,
+                &init_body,
+            );
             quote! { Some({ #init_body_with_constraints }) }
         } else if attrs.is_init_if_needed {
             let init_body = if let Some(ref at) = associated_token {
@@ -2502,8 +2543,13 @@ pub fn parse_field(
                     true,
                 )?
             };
-            let init_body_with_constraints =
-                wrap_init_body_with_constraints(inner_ty, attrs, &init_body);
+            let init_body_with_constraints = wrap_init_body_with_constraints(
+                field_name,
+                field_summaries,
+                inner_ty,
+                attrs,
+                &init_body,
+            );
             quote! {
                 if !__target.owned_by(&anchor_lang::programs::System::id()) {
                     #init_if_needed_reuse_validation
@@ -2585,8 +2631,13 @@ pub fn parse_field(
                 false,
             )?
         };
-        let init_body_with_constraints =
-            wrap_init_body_with_constraints(field_ty, &attrs, &init_body);
+        let init_body_with_constraints = wrap_init_body_with_constraints(
+            field_name,
+            field_summaries,
+            field_ty,
+            &attrs,
+            &init_body,
+        );
         deferred_load = Some(quote! {
             let mut #field_name: #field_ty = {
                 let __target = __views[#offset_expr];
@@ -2615,8 +2666,13 @@ pub fn parse_field(
                 false,
             )?
         };
-        let init_body_with_constraints =
-            wrap_init_body_with_constraints(field_ty, &attrs, &init_body);
+        let init_body_with_constraints = wrap_init_body_with_constraints(
+            field_name,
+            field_summaries,
+            field_ty,
+            &attrs,
+            &init_body,
+        );
         let existed = init_if_needed_existed.as_ref().unwrap();
         deferred_load = Some(quote! {
             let #existed = {
@@ -3044,18 +3100,24 @@ pub fn parse_field(
 
         let value = &nc.value;
         if nc.is_update {
-            let update_target = if is_optional {
-                quote! { #field_name }
-            } else {
-                quote! { &mut *#field_name }
-            };
             // `update(...)` runs after validation + access-control.
-            updates.push(quote! {
-                {
-                    let Self { #(#field_idents_without_field: ref mut #field_idents_without_field,)* .. } = self;
-                    <#ns::#key as anchor_lang::AccountConstraint<_, _>>::update(
-                        #update_target, #value,
-                    )?;
+            updates.push(if is_optional {
+                quote! {
+                    {
+                        let Self { #(#field_idents_without_field: ref mut #field_idents_without_field,)* .. } = self;
+                        <#ns::#key as anchor_lang::AccountConstraint<_, _>>::update(
+                            #field_name, #value,
+                        )?;
+                    }
+                }
+            } else {
+                quote! {
+                    {
+                        let Self { #(#field_idents: ref mut #field_idents,)* } = self;
+                        <#ns::#key as anchor_lang::AccountConstraint<_, _>>::update(
+                            &mut *#field_name, #value,
+                        )?;
+                    }
                 }
             });
         } else if !attrs.is_init {
@@ -3309,7 +3371,7 @@ pub fn parse_field(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use {super::*, syn::parse_quote};
 
     fn parse_test_field(field: &syn::Field) -> syn::Result<AccountField> {
         let attrs = parse_account_attrs(&field.attrs)?;
@@ -3587,8 +3649,45 @@ mod tests {
         )];
         let parsed = parse_account_attrs(&attrs).expect("built-in init namespace should parse");
         let init_body = quote::quote! { __init_body()? };
-        let wrapped =
-            wrap_init_body_with_constraints(&syn::parse_quote!(Account<Data>), &parsed, &init_body);
+        let field_name = parse_quote!(test);
+        let field_ty: Type = syn::parse_quote!(Account<Data>);
+        let wrapped = wrap_init_body_with_constraints(
+            &field_name,
+            &[FieldSummary {
+                name: field_name.clone(),
+                ty: field_ty.clone(),
+                attrs: AccountAttrs {
+                    is_mut: false,
+                    is_signer: false,
+                    is_init: false,
+                    is_init_if_needed: false,
+                    is_zeroed: false,
+                    is_executable: false,
+                    init_span: None,
+                    init_if_needed_span: None,
+                    bump: None,
+                    payer: None,
+                    space: None,
+                    seeds: None,
+                    seeds_program: None,
+                    has_one: vec![],
+                    address: None,
+                    address_error: None,
+                    owner: None,
+                    owner_error: None,
+                    close: None,
+                    raw_constraints: vec![],
+                    realloc: None,
+                    realloc_span: None,
+                    realloc_payer: None,
+                    realloc_zero: false,
+                    namespaced: vec![],
+                },
+            }],
+            &field_ty,
+            &parsed,
+            &init_body,
+        );
 
         assert_eq!(wrapped.to_string(), init_body.to_string());
     }

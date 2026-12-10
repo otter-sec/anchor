@@ -840,6 +840,14 @@ pub trait AccountConstraint<A, V> {
     /// Runs after [`AccountInitialize::create_and_initialize`] on `init`
     /// and on the create branch of `init_if_needed`. The hook can write
     /// additional state to the new account.
+    ///
+    /// Within one `Accounts` struct, the derive first loads fields without
+    /// `init` or `init_if_needed`, then processes the `init` and `init_if_needed`
+    /// fields in declaration order. For each newly created account, the derive
+    /// runs its custom `init` hooks in the order the constraints appear on that field.
+    ///
+    /// In the constraint expression, a read-only sibling has type `&T` and a
+    /// mutable sibling has type `&mut T`, where `T` is its declared field type.
     #[inline(always)]
     #[allow(unused_variables)]
     fn init(account: &mut A, value: V) -> Result<(), ProgramError> {
@@ -856,6 +864,8 @@ pub trait AccountConstraint<A, V> {
 
     /// Applies `#[account(update(my_ns::field = value))]` after account
     /// validation and access control, before the instruction handler runs.
+    /// For a field of type `Option<A>`, `Some` passes the inner account as
+    /// `&mut A` and `None` skips the hook.
     #[inline(always)]
     #[allow(unused_variables)]
     fn update(account: &mut A, value: V) -> Result<(), ProgramError> {

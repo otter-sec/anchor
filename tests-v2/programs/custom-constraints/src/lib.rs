@@ -267,69 +267,64 @@ pub enum WErr {
     BadValue,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+#[derive(Accounts)]
+pub struct OptionalUpdate {
+    #[account(mut, update(counter_ns::set_value = 7u64))]
+    pub counter: Option<BorshAccount<Counter>>,
+}
 
-    #[derive(Accounts)]
-    pub struct OptionalUpdate {
-        #[account(mut, update(counter_ns::set_value = 7u64))]
-        pub counter: Option<BorshAccount<Counter>>,
-    }
+mod sibling {
+    use {super::*, anchor_lang::GetAddress};
 
-    mod sibling {
-        use {super::*, anchor_lang::GetAddress};
+    pub struct AuthorityConstraint;
 
-        pub struct AuthorityConstraint;
+    impl<V: GetAddress> AccountConstraint<BorshAccount<Counter>, V> for AuthorityConstraint {}
+}
 
-        impl<V: GetAddress> AccountConstraint<BorshAccount<Counter>, V> for AuthorityConstraint {}
-    }
+#[derive(Accounts)]
+pub struct InitFromSibling {
+    #[account(mut)]
+    pub payer: Signer,
+    pub authority: Signer,
+    #[account(init, payer = payer, space = 16, sibling::authority = authority)]
+    pub counter: BorshAccount<Counter>,
+    pub system_program: Program<System>,
+}
 
-    #[derive(Accounts)]
-    pub struct InitFromSibling {
-        #[account(mut)]
-        pub payer: Signer,
-        pub authority: Signer,
-        #[account(init, payer = payer, space = 16, sibling::authority = authority)]
-        pub counter: BorshAccount<Counter>,
-        pub system_program: Program<System>,
-    }
+#[derive(Accounts)]
+#[instruction(use_backup: bool)]
+pub struct InitFromSelectedSigner {
+    #[account(mut)]
+    pub payer: Signer,
+    pub primary: Signer,
+    #[account(
+        init,
+        payer = payer,
+        space = 16,
+        sibling::authority = if use_backup { backup } else { primary },
+    )]
+    pub counter: BorshAccount<Counter>,
+    pub backup: Signer,
+    pub system_program: Program<System>,
+}
 
-    #[derive(Accounts)]
-    #[instruction(use_backup: bool)]
-    pub struct InitFromSelectedSigner {
-        #[account(mut)]
-        pub payer: Signer,
-        pub primary: Signer,
-        #[account(
-            init,
-            payer = payer,
-            space = 16,
-            sibling::authority = if use_backup { backup } else { primary },
-        )]
-        pub counter: BorshAccount<Counter>,
-        pub backup: Signer,
-        pub system_program: Program<System>,
-    }
+fn signer_balance(signer: &Signer) -> u64 {
+    signer.account().lamports()
+}
 
-    fn signer_balance(signer: &Signer) -> u64 {
-        signer.account().lamports()
-    }
-
-    #[derive(Accounts)]
-    pub struct InitFromSignerBalance {
-        #[account(mut)]
-        pub payer: Signer,
-        pub authority: Signer,
-        #[account(
-            init_if_needed,
-            payer = payer,
-            space = 16,
-            counter_ns::init_value = signer_balance(authority),
-        )]
-        pub counter: BorshAccount<Counter>,
-        #[account(init, payer = payer, space = 16, sibling::authority = counter)]
-        pub dependent_counter: BorshAccount<Counter>,
-        pub system_program: Program<System>,
-    }
+#[derive(Accounts)]
+pub struct InitFromSignerBalance {
+    #[account(mut)]
+    pub payer: Signer,
+    pub authority: Signer,
+    #[account(
+        init_if_needed,
+        payer = payer,
+        space = 16,
+        counter_ns::init_value = signer_balance(authority),
+    )]
+    pub counter: BorshAccount<Counter>,
+    #[account(init, payer = payer, space = 16, sibling::authority = counter)]
+    pub dependent_counter: BorshAccount<Counter>,
+    pub system_program: Program<System>,
 }

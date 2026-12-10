@@ -232,6 +232,12 @@ The same rule applies to `init`, `check`, `update`, and `exit`. When porting
 an existing v2 marker, move its former `type Value` into the second trait
 parameter. Use a reference type there if the hook needs to borrow the value.
 
+A custom `init` constraint can borrow a sibling account by name. For example,
+`counter_ns::init_value = signer_balance(authority)` passes a read-only
+`authority: Signer` to a helper taking `&Signer`. Ordinary fields are available
+even when declared later in the struct. If the constraint depends on another
+`init` or `init_if_needed` account, declare that account first.
+
 For address comparisons, a marker can accept `V: anchor_lang::GetOptionalAddress`.
 For example, `mint::authority = authority` accepts an `Option<Signer>` field.
 If the mint is present and the expected authority is absent, the check returns
