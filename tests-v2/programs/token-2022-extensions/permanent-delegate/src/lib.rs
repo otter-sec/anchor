@@ -20,7 +20,7 @@ pub mod token_2022_ext_permanent_delegate {
 }
 
 #[derive(Accounts)]
-#[instruction(delegate: Address)]
+#[instruction(_delegate: Address)]
 pub struct Initialize {
     #[account(mut)]
     pub mint: UncheckedAccount,

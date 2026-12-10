@@ -38,7 +38,7 @@ pub mod token_2022_ext_metadata_pointer {
 }
 
 #[derive(Accounts)]
-#[instruction(authority: Address, metadata_address: Address)]
+#[instruction(_authority: Address, _metadata_address: Address)]
 pub struct Initialize {
     #[account(mut)]
     pub mint: UncheckedAccount,
@@ -46,7 +46,7 @@ pub struct Initialize {
 }
 
 #[derive(Accounts)]
-#[instruction(metadata_address: Address)]
+#[instruction(_metadata_address: Address)]
 pub struct Update {
     #[account(mut)]
     pub mint: UncheckedAccount,

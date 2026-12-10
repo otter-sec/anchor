@@ -560,7 +560,7 @@ fn slab_close_panics_when_loaded_read_only() {
     let mut buf = AccountBuffer::<256>::new();
     setup_counter_buf(&mut buf);
 
-    let mut dest_buf = AccountBuffer::<256>::new();
+    let dest_buf = AccountBuffer::<256>::new();
     dest_buf.init([0xDD; 32], PROGRAM_ID, 0, false, true, false);
 
     let view = unsafe { buf.view() };

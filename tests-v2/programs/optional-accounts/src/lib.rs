@@ -63,7 +63,7 @@ pub mod optional_accounts {
     pub fn read_optional(ctx: &mut Context<ReadOptional>) -> Result<()> {
         if let Some(data) = ctx.accounts.data.as_ref() {
             if data.value != 7 {
-                return Err(ProgramError::InvalidAccountData.into());
+                return Err(ProgramError::InvalidAccountData);
             }
         }
         Ok(())
@@ -81,7 +81,7 @@ pub mod optional_accounts {
     #[discrim = 3]
     pub fn optional_with_seeds_bump(ctx: &mut Context<OptionalSeeds>) -> Result<()> {
         if ctx.accounts.data.is_some() != ctx.bumps.data.is_some() {
-            return Err(ProgramError::InvalidSeeds.into());
+            return Err(ProgramError::InvalidSeeds);
         }
         Ok(())
     }

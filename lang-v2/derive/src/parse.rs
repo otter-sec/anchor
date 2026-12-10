@@ -492,11 +492,13 @@ pub fn parse_account_attrs(attrs: &[Attribute]) -> syn::Result<AccountAttrs> {
         })?;
     }
 
-    if result.seeds_program.is_some() && result.seeds.is_none() {
-        return Err(syn::Error::new(
-            result.seeds_program.as_ref().unwrap().span(),
-            "seeds must be provided before seeds::program",
-        ));
+    if let Some(seeds_program) = &result.seeds_program {
+        if result.seeds.is_none() {
+            return Err(syn::Error::new(
+                seeds_program.span(),
+                "seeds must be provided before seeds::program",
+            ));
+        }
     }
 
     // Reject `init` + `bump = <expr>` (mirroring Anchor v1). Account
@@ -528,26 +530,31 @@ pub fn parse_account_attrs(attrs: &[Attribute]) -> syn::Result<AccountAttrs> {
         }
     }
 
-    if result.close.is_some() && (result.is_init || result.is_init_if_needed || result.is_zeroed) {
-        return Err(syn::Error::new(
-            result.close.as_ref().unwrap().span(),
-            "`close` cannot be used with `init`, `init_if_needed`, or `zeroed`",
-        ));
+    if let Some(close) = &result.close {
+        if result.is_init || result.is_init_if_needed || result.is_zeroed {
+            return Err(syn::Error::new(
+                close.span(),
+                "`close` cannot be used with `init`, `init_if_needed`, or `zeroed`",
+            ));
+        }
     }
 
-    if result.realloc.is_some() && (result.is_init || result.is_init_if_needed || result.is_zeroed)
-    {
-        return Err(syn::Error::new(
-            result.realloc.as_ref().unwrap().span(),
-            "`realloc` cannot be used with `init`, `init_if_needed`, or `zeroed`",
-        ));
+    if let Some(realloc) = &result.realloc {
+        if result.is_init || result.is_init_if_needed || result.is_zeroed {
+            return Err(syn::Error::new(
+                realloc.span(),
+                "`realloc` cannot be used with `init`, `init_if_needed`, or `zeroed`",
+            ));
+        }
     }
 
-    if result.payer.is_some() && !(result.is_init || result.is_init_if_needed) {
-        return Err(syn::Error::new(
-            result.payer.as_ref().unwrap().span(),
-            "`payer` requires `init` or `init_if_needed`",
-        ));
+    if let Some(payer) = &result.payer {
+        if !(result.is_init || result.is_init_if_needed) {
+            return Err(syn::Error::new(
+                payer.span(),
+                "`payer` requires `init` or `init_if_needed`",
+            ));
+        }
     }
 
     if (result.is_init || result.is_init_if_needed) && result.payer.is_none() {
@@ -557,11 +564,13 @@ pub fn parse_account_attrs(attrs: &[Attribute]) -> syn::Result<AccountAttrs> {
         ));
     }
 
-    if result.space.is_some() && !(result.is_init || result.is_init_if_needed) {
-        return Err(syn::Error::new(
-            result.space.as_ref().unwrap().span(),
-            "`space` requires `init` or `init_if_needed`",
-        ));
+    if let Some(space) = &result.space {
+        if !(result.is_init || result.is_init_if_needed) {
+            return Err(syn::Error::new(
+                space.span(),
+                "`space` requires `init` or `init_if_needed`",
+            ));
+        }
     }
 
     if let Some(nc) = result
@@ -577,24 +586,25 @@ pub fn parse_account_attrs(attrs: &[Attribute]) -> syn::Result<AccountAttrs> {
         }
     }
 
-    if result.bump.is_some() && result.seeds.is_none() {
-        let span = match result.bump.as_ref().unwrap() {
-            Some(expr) => syn::spanned::Spanned::span(expr),
-            None => proc_macro2::Span::call_site(),
-        };
-        return Err(syn::Error::new(span, "`bump` requires `seeds`"));
+    if let Some(bump) = &result.bump {
+        if result.seeds.is_none() {
+            let span = match bump {
+                Some(expr) => Spanned::span(expr),
+                None => proc_macro2::Span::call_site(),
+            };
+            return Err(syn::Error::new(span, "`bump` requires `seeds`"));
+        }
     }
 
-    if result.seeds.is_some() && result.bump.is_none() {
-        return Err(syn::Error::new(
-            result.seeds.as_ref().unwrap().span(),
-            "`seeds` requires `bump`",
-        ));
+    if let Some(seeds) = &result.seeds {
+        if result.bump.is_none() {
+            return Err(syn::Error::new(seeds.span(), "`seeds` requires `bump`"));
+        }
     }
     if let Some(program) = result.seeds_program.as_ref() {
         if result.is_init_if_needed {
             return Err(syn::Error::new(
-                syn::spanned::Spanned::span(program),
+                Spanned::span(program),
                 "`seeds::program` cannot be used with `init_if_needed`",
             ));
         }
@@ -605,25 +615,29 @@ pub fn parse_account_attrs(attrs: &[Attribute]) -> syn::Result<AccountAttrs> {
             ));
         }
     }
-    if result.realloc_payer.is_some() && result.realloc.is_none() {
-        return Err(syn::Error::new(
-            result.realloc_payer.as_ref().unwrap().span(),
-            "`realloc_payer` requires `realloc`",
-        ));
+    if let Some(realloc_payer) = &result.realloc_payer {
+        if result.realloc.is_none() {
+            return Err(syn::Error::new(
+                realloc_payer.span(),
+                "`realloc_payer` requires `realloc`",
+            ));
+        }
     }
 
-    if result.realloc.is_some() && result.realloc_payer.is_none() {
-        return Err(syn::Error::new(
-            result.realloc.as_ref().unwrap().span(),
-            "`realloc` requires `realloc_payer`",
-        ));
-    }
+    if let Some(realloc) = &result.realloc {
+        if result.realloc_payer.is_none() {
+            return Err(syn::Error::new(
+                realloc.span(),
+                "`realloc` requires `realloc_payer`",
+            ));
+        }
 
-    if result.realloc.is_some() && !realloc_zero_seen {
-        return Err(syn::Error::new(
-            result.realloc.as_ref().unwrap().span(),
-            "`realloc` requires `realloc_zero`",
-        ));
+        if !realloc_zero_seen {
+            return Err(syn::Error::new(
+                realloc.span(),
+                "`realloc` requires `realloc_zero`",
+            ));
+        }
     }
 
     if realloc_zero_seen && result.realloc.is_none() {
@@ -1094,9 +1108,9 @@ fn parse_associated_token_init(
         return Ok(None);
     }
 
-    if attrs.seeds.is_some() {
+    if let Some(seeds) = &attrs.seeds {
         return Err(syn::Error::new(
-            attrs.seeds.as_ref().unwrap().span(),
+            seeds.span(),
             "`associated_token` constraints cannot be used with `seeds`",
         ));
     }
@@ -1613,7 +1627,7 @@ fn stringify_address_expr(expr: &Expr) -> String {
 /// If `expr` is the v1-encodable shape `<sibling>.<field>` where both:
 ///   - `<sibling>` is a sibling field name, and
 ///   - `<field>` matches `self_name` (the field carrying this constraint),
-/// returns `Some(<sibling>)`. Otherwise `None`.
+///     returns `Some(<sibling>)`. Otherwise `None`.
 ///
 /// This is exactly the constraint v1 expressed as
 /// `#[has_one = <self_name>]` on `<sibling>`. Matching the shape lets the
@@ -2376,14 +2390,14 @@ pub fn parse_field(
             "mut must be provided when using close",
         ));
     }
-    validate_close_destination(&attrs, field_summaries)?;
+    validate_close_destination(attrs, field_summaries)?;
     let option_inner = extract_option_inner(field_ty);
-    let associated_token = parse_associated_token_init(&attrs, field_names)?;
-    validate_associated_token_init_refs(&attrs, associated_token.as_ref(), field_summaries)?;
+    let associated_token = parse_associated_token_init(attrs, field_names)?;
+    validate_associated_token_init_refs(attrs, associated_token.as_ref(), field_summaries)?;
     let init_if_needed_reuse_validation = if attrs.is_init_if_needed {
         Some(emit_init_if_needed_reuse_validation(
             option_inner.unwrap_or(field_ty),
-            &attrs,
+            attrs,
             associated_token.as_ref(),
         )?)
     } else {
@@ -2555,7 +2569,7 @@ pub fn parse_field(
             let init_body = if let Some(ref at) = associated_token {
                 emit_associated_token_init_body(
                     inner_ty,
-                    &attrs,
+                    attrs,
                     at,
                     field_offsets,
                     field_names,
@@ -2566,20 +2580,20 @@ pub fn parse_field(
                 emit_init_body(
                     field_name,
                     inner_ty,
-                    &attrs,
+                    attrs,
                     field_names,
                     field_summaries,
                     true,
                 )?
             };
             let init_body_with_constraints =
-                wrap_init_body_with_constraints(inner_ty, &attrs, field_names, &init_body);
+                wrap_init_body_with_constraints(inner_ty, attrs, field_names, &init_body);
             quote! { Some({ #init_body_with_constraints }) }
         } else if attrs.is_init_if_needed {
             let init_body = if let Some(ref at) = associated_token {
                 emit_associated_token_init_body(
                     inner_ty,
-                    &attrs,
+                    attrs,
                     at,
                     field_offsets,
                     field_names,
@@ -2590,14 +2604,14 @@ pub fn parse_field(
                 emit_init_body(
                     field_name,
                     inner_ty,
-                    &attrs,
+                    attrs,
                     field_names,
                     field_summaries,
                     true,
                 )?
             };
             let init_body_with_constraints =
-                wrap_init_body_with_constraints(inner_ty, &attrs, field_names, &init_body);
+                wrap_init_body_with_constraints(inner_ty, attrs, field_names, &init_body);
             quote! {
                 if !__target.owned_by(&anchor_lang::programs::System::id()) {
                     #init_if_needed_reuse_validation
@@ -2662,7 +2676,7 @@ pub fn parse_field(
         let init_body = if let Some(ref at) = associated_token {
             emit_associated_token_init_body(
                 field_ty,
-                &attrs,
+                attrs,
                 at,
                 field_offsets,
                 field_names,
@@ -2673,14 +2687,14 @@ pub fn parse_field(
             emit_init_body(
                 field_name,
                 field_ty,
-                &attrs,
+                attrs,
                 field_names,
                 field_summaries,
                 false,
             )?
         };
         let init_body_with_constraints =
-            wrap_init_body_with_constraints(field_ty, &attrs, field_names, &init_body);
+            wrap_init_body_with_constraints(field_ty, attrs, field_names, &init_body);
         deferred_load = Some(quote! {
             let mut #field_name: #field_ty = {
                 let __target = __views[#offset_expr];
@@ -2692,7 +2706,7 @@ pub fn parse_field(
         let init_body = if let Some(ref at) = associated_token {
             emit_associated_token_init_body(
                 field_ty,
-                &attrs,
+                attrs,
                 at,
                 field_offsets,
                 field_names,
@@ -2703,14 +2717,14 @@ pub fn parse_field(
             emit_init_body(
                 field_name,
                 field_ty,
-                &attrs,
+                attrs,
                 field_names,
                 field_summaries,
                 false,
             )?
         };
         let init_body_with_constraints =
-            wrap_init_body_with_constraints(field_ty, &attrs, field_names, &init_body);
+            wrap_init_body_with_constraints(field_ty, attrs, field_names, &init_body);
         let existed = init_if_needed_existed.as_ref().unwrap();
         deferred_load = Some(quote! {
             let #existed = {
@@ -2782,8 +2796,8 @@ pub fn parse_field(
     }
 
     if attrs.is_init_if_needed
-        && has_namespaced_constraint(&attrs, "mint", None)
-        && !has_namespaced_constraint(&attrs, "mint", Some("freeze_authority"))
+        && has_namespaced_constraint(attrs, "mint", None)
+        && !has_namespaced_constraint(attrs, "mint", Some("freeze_authority"))
     {
         if is_optional {
             constraints.push(quote! {

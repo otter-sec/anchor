@@ -40,6 +40,7 @@ fn setup() -> (LiteSVM, Keypair, Keypair) {
     (svm, payer, authority)
 }
 
+#[allow(clippy::result_large_err)]
 fn send_ix(
     svm: &mut LiteSVM,
     ix: anchor_lang::solana_program::instruction::Instruction,

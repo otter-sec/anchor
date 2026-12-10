@@ -37,7 +37,7 @@ fn setup() -> (LiteSVM, Keypair) {
     );
 
     let mut svm = LiteSVM::new();
-    svm.add_program_from_file(program_id(), &deploy_dir.join("dup_mut.so"))
+    svm.add_program_from_file(program_id(), deploy_dir.join("dup_mut.so"))
         .expect("failed to load dup-mut program");
 
     let payer = keypair_for("dup-mut-payer");
@@ -72,6 +72,7 @@ fn init_borsh(svm: &mut LiteSVM, payer: &Keypair, seed: u8) -> Pubkey {
     pda
 }
 
+#[allow(clippy::result_large_err)]
 fn send_raw(
     svm: &mut LiteSVM,
     data: impl Into<Vec<u8>>,

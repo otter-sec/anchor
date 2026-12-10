@@ -1,3 +1,5 @@
+#![allow(unexpected_cfgs, clippy::diverging_sub_expression)]
+
 use {
     anchor_lang::{
         __private::bytemuck::{bytes_of, Pod},
@@ -279,6 +281,7 @@ fn write_mint_observation(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn write_token_account_observation(
     out: &UncheckedAccount<'_>,
     tag: u8,

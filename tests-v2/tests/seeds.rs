@@ -284,6 +284,7 @@ fn wrong_pda_rejected() {
     assert!(result.is_err(), "wrong PDA should be rejected");
 }
 
+#[allow(clippy::result_large_err)]
 fn call_raw(
     svm: &mut LiteSVM,
     payer: &Keypair,

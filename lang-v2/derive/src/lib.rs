@@ -254,7 +254,7 @@ fn update_accounts_stmt_for_handler_pat(pat: &mut Pat) -> syn::Result<syn::Stmt>
                     Pat::Ident(pi) => pi.ident.clone(),
                     Pat::Wild(_) => {
                         let ident = Ident::new("__anchor_accounts", accounts_field.pat.span());
-                        accounts_field.pat = Box::new(syn::parse_quote!(#ident));
+                        *accounts_field.pat = syn::parse_quote!(#ident);
                         ident
                     }
                     other => {
@@ -1845,12 +1845,9 @@ fn impl_accounts(input: &DeriveInput) -> TokenStream2 {
                         continue;
                     }
                 }
-                if let Some(bytes) = pda::seed_as_const_bytes(seed_expr) {
-                    let byte_lits: Vec<_> = bytes.iter().map(|b| quote! { #b }).collect();
-                    seed_exprs.push(quote! { &[#(#byte_lits),*] });
-                } else {
-                    return None;
-                }
+                let bytes = pda::seed_as_const_bytes(seed_expr)?;
+                let byte_lits: Vec<_> = bytes.iter().map(|b| quote! { #b }).collect();
+                seed_exprs.push(quote! { &[#(#byte_lits),*] });
             }
 
             let program_ref = match &attrs.seeds_program {
@@ -1866,13 +1863,13 @@ fn impl_accounts(input: &DeriveInput) -> TokenStream2 {
                         } else {
                             quote! { &#program }
                         }
-                    } else if idl::expr_contains_macro(program) {
-                        return None;
-                    } else if idl::expr_references_local_binding(
-                        program,
-                        &raw_field_names,
-                        &ix_arg_names,
-                    ) {
+                    } else if idl::expr_contains_macro(program)
+                        || idl::expr_references_local_binding(
+                            program,
+                            &raw_field_names,
+                            &ix_arg_names,
+                        )
+                    {
                         return None;
                     } else {
                         quote! { &#program }
@@ -3159,7 +3156,7 @@ fn gen_declared_program(
         if !instruction_account_groups.contains(&group_name) {
             nested_account_groups.push(group_ident.clone());
         }
-        let field_tokens = fields.into_iter().map(|field| field.to_tokens());
+        let field_tokens = fields.into_iter().map(|field| field.into_tokens());
         account_structs.push(quote! {
             #[derive(anchor_lang::Accounts)]
             #[accounts_program_id(ID)]
@@ -3475,7 +3472,7 @@ struct DeclareAccountField {
 }
 
 impl DeclareAccountField {
-    fn to_tokens(self) -> TokenStream2 {
+    fn into_tokens(self) -> TokenStream2 {
         let name = self.name;
         let ty = self.ty;
         let attrs = self.attrs;
@@ -3863,22 +3860,12 @@ fn gen_declare_program_types_for_target(
                 "dynamic declare_program! types cannot use bytemuck serialization",
             ));
         }
-        let borsh_derives = if borrowed && type_is_dynamic {
-            quote! {
-                #[derive(
-                    Clone,
-                    anchor_lang::AnchorDeserialize,
-                    anchor_lang::AnchorSerialize,
-                )]
-            }
-        } else {
-            quote! {
-                #[derive(
-                    Clone,
-                    anchor_lang::AnchorDeserialize,
-                    anchor_lang::AnchorSerialize,
-                )]
-            }
+        let borsh_derives = quote! {
+            #[derive(
+                Clone,
+                anchor_lang::AnchorDeserialize,
+                anchor_lang::AnchorSerialize,
+            )]
         };
         match kind {
             "struct" => {
@@ -8994,44 +8981,5 @@ mod tests {
         let pod_bool =
             declare_idl_type_to_tokens(&json!({ "defined": { "name": "PodBool" } }), span).unwrap();
         assert_eq!(pod_bool.to_string(), "anchor_lang :: pod :: PodBool");
-    }
-
-    fn nested_accounts_preserve_inner_bumps_in_generated_surface() {
-        let input: syn::DeriveInput = syn::parse_quote! {
-            pub struct Outer {
-                pub authority: anchor_lang::accounts::UncheckedAccount,
-                pub inner: anchor_lang::Nested<Inner>,
-            }
-        };
-
-        let generated = impl_accounts(&input).to_string();
-
-        assert!(
-            generated.contains("pub struct OuterBumps"),
-            "expected outer bumps struct: {generated}"
-        );
-        assert!(
-            generated.contains("pub inner : < Inner as anchor_lang :: Bumps > :: Bumps"),
-            "expected nested field to retain the inner bumps type: {generated}"
-        );
-        assert!(
-            generated.contains(
-                "let (__nested_inner , __anchor_bump_cache_inner , _) = < Inner as anchor_lang :: \
-                 TryAccounts > :: validate_accounts"
-            ),
-            "expected nested validate_accounts call to keep the returned bumps value: {generated}"
-        );
-        assert!(
-            generated.contains(
-                "let mut __anchor_bump_cache_inner : < Inner as anchor_lang :: Bumps > :: Bumps = \
-                 :: core :: default :: Default :: default() ;"
-            ),
-            "expected nested bump cache local declaration: {generated}"
-        );
-        assert!(
-            generated
-                .contains("let __bumps = OuterBumps { inner : __anchor_bump_cache_inner , } ;"),
-            "expected final outer bumps assembly to include the nested bump cache: {generated}"
-        );
     }
 }

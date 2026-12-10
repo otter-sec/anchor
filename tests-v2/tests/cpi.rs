@@ -38,9 +38,9 @@ fn setup() -> (LiteSVM, solana_keypair::Keypair) {
     );
 
     let mut svm = LiteSVM::new();
-    svm.add_program_from_file(callee_id(), &deploy_dir.join("callee.so"))
+    svm.add_program_from_file(callee_id(), deploy_dir.join("callee.so"))
         .expect("failed to load callee program");
-    svm.add_program_from_file(caller_id(), &deploy_dir.join("caller.so"))
+    svm.add_program_from_file(caller_id(), deploy_dir.join("caller.so"))
         .expect("failed to load caller program");
 
     let payer = keypair_for("cpi-test-payer");
@@ -190,6 +190,7 @@ fn test_cpi_ref_args() {
     assert_eq!(stored_value, 4242, "CPI should have set value to 4242");
 }
 
+#[allow(clippy::result_large_err)]
 fn call_raw(
     svm: &mut LiteSVM,
     program: Pubkey,

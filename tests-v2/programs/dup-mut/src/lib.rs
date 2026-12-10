@@ -1,3 +1,4 @@
+#![allow(unused_variables)]
 //! Test program for aliased account inputs.
 //!
 //! Data-carrying wrappers (`Account<T>`, `BorshAccount<T>`) hold a

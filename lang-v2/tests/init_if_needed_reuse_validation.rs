@@ -18,6 +18,7 @@ const FOREIGN_OWNER: [u8; 32] = [0x24; 32];
 const FAKE_MINT_LEN: usize = 66;
 const FAKE_TOKEN_LEN: usize = 64;
 
+#[allow(dead_code)]
 #[derive(Accounts)]
 struct SeedlessReuseUnchecked {
     #[account(init_if_needed, payer = payer, space = 8)]
@@ -301,6 +302,7 @@ mod token {
     }
 }
 
+#[allow(dead_code)]
 #[derive(Accounts)]
 struct ReuseFakeMint {
     #[account(
@@ -318,6 +320,7 @@ struct ReuseFakeMint {
     system_program: Program<System>,
 }
 
+#[allow(dead_code)]
 #[derive(Accounts)]
 struct ReuseFakeMintWithFreezeAuthority {
     #[account(
@@ -337,6 +340,7 @@ struct ReuseFakeMintWithFreezeAuthority {
     system_program: Program<System>,
 }
 
+#[allow(dead_code)]
 #[derive(Accounts)]
 struct ReuseFakeToken {
     #[account(

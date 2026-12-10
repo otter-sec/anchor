@@ -362,11 +362,6 @@ fn remaining_accounts_caches_and_does_not_re_walk_cursor() {
     }
     // Cursor must have advanced by exactly `remaining_num` (2), not
     // twice that — verifies caching short-circuits the walk.
-    //
-    // NB: `consumed()` reads through the `&mut AccountCursor` stored
-    // inside `ctx` so we can't call it on the outer `cursor` binding
-    // directly; drop `ctx` first to release the borrow.
-    drop(ctx);
     assert_eq!(cursor.consumed(), consumed_before + 2);
 }
 

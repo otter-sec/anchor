@@ -22,7 +22,6 @@ pub const PROGRAMDATA_METADATA_LEN: usize = 45;
 
 pub use {
     anchor_lang::solana_program::instruction::AccountMeta as Meta,
-    anchor_v2_testing::litesvm,
     sha2, solana_loader_v3_interface, solana_rpc_client,
     spl_token_2022_interface::{
         self,
@@ -231,19 +230,6 @@ pub fn expect_incorrect_program<T, E: std::fmt::Display>(result: Result<T, E>, c
     assert!(
         error.contains("IncorrectProgramId") || error.contains("incorrect program id"),
         "{context}: expected IncorrectProgramId, got:\n{error}"
-    );
-}
-
-pub fn expect_program_failure<T, E: std::fmt::Display>(result: Result<T, E>, context: &str) {
-    let Err(error) = result else {
-        panic!("{context}");
-    };
-    let error = error.to_string();
-    assert!(
-        error.contains("ProgramFailedToComplete")
-            || error.contains("program failed")
-            || error.contains("panicked"),
-        "{context}: expected program failure, got:\n{error}"
     );
 }
 

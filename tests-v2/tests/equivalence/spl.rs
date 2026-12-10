@@ -959,7 +959,7 @@ fn token_2022_mint_extension_data_strategy(
         });
 
     let corrupted = token_2022_mint_present_extension_data_strategy(observation)
-        .prop_flat_map(|data| corrupt_data_strategy(data));
+        .prop_flat_map(corrupt_data_strategy);
 
     prop_oneof![
         5 => present,
@@ -1006,7 +1006,7 @@ fn token_2022_token_account_extension_data_strategy(
         });
 
     let corrupted = token_2022_token_account_present_extension_data_strategy(observation)
-        .prop_flat_map(|data| corrupt_data_strategy(data));
+        .prop_flat_map(corrupt_data_strategy);
 
     prop_oneof![
         5 => present,

@@ -169,5 +169,8 @@ fn validate_once_then_unchecked_access_is_safe() {
     assert_eq!(reloaded.as_slice().len(), 4);
     assert_eq!(reloaded[2].get(), 2);
     let sum: u64 = reloaded.iter().map(|p| p.get()).sum();
-    assert_eq!(sum, 0 + 1 + 2 + 3);
+    #[allow(clippy::identity_op)]
+    {
+        assert_eq!(sum, 0 + 1 + 2 + 3);
+    }
 }

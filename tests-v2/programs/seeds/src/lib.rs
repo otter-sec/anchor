@@ -1,3 +1,4 @@
+#![allow(unused_variables, clippy::useless_conversion)]
 //! Test program for PDA seeds in every supported form.
 //!
 //! Covers:

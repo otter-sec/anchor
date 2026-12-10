@@ -494,12 +494,13 @@ where
     T: Pod,
 {
     // Evaluated when any method from this impl is monomorphized.
-    #[allow(dead_code)]
-    const _NONZERO_TAIL: () = assert!(
-        core::mem::size_of::<T>() > 0,
-        "Slab tail item type must be non-zero-sized; use Account<H> / Slab<H, HeaderOnly> for \
-         header-only accounts",
-    );
+    const fn check_non_zero_tail() {
+        assert!(
+            core::mem::size_of::<T>() > 0,
+            "Slab tail item type must be non-zero-sized; use Account<H> / Slab<H, HeaderOnly> for \
+             header-only accounts",
+        )
+    }
 
     // -----------------------------------------------------------------------
     // Safe byte-slice accessors — bounds checks + bytemuck alignment checks
@@ -574,7 +575,7 @@ where
     /// `H::validate`, keeping `resize_to_capacity(0)` from bricking the account.
     #[inline(always)]
     pub const fn try_space_for(capacity: u32) -> Result<usize, ProgramError> {
-        let _ = Self::_NONZERO_TAIL;
+        const { Self::check_non_zero_tail() };
         let item_bytes = match (capacity as usize).checked_mul(core::mem::size_of::<T>()) {
             Some(value) => value,
             None => return Err(ProgramError::ArithmeticOverflow),
@@ -605,7 +606,7 @@ where
     /// account below the Slab's structural minimum).
     #[inline(always)]
     pub fn capacity(&self) -> usize {
-        let _ = Self::_NONZERO_TAIL;
+        const { Self::check_non_zero_tail() };
         capacity_for(
             self.view.data_len(),
             Self::ITEMS_OFFSET,
@@ -744,6 +745,8 @@ where
         let len = self.effective_len();
         if len == 0 {
             // Repair a zero-capacity post-shrink that retained a stale len.
+            // is_empty() uses the effective length, but the stored length needs repair.
+            #[allow(clippy::len_zero)]
             if self.len() != 0 {
                 self.write_len(0);
             }
@@ -1060,7 +1063,7 @@ where
 
     #[inline(always)]
     fn index(&self, index: usize) -> &T {
-        let _ = Self::_NONZERO_TAIL;
+        const { Self::check_non_zero_tail() };
         &self.as_slice()[index]
     }
 }
@@ -1072,7 +1075,7 @@ where
 {
     #[inline(always)]
     fn index_mut(&mut self, index: usize) -> &mut T {
-        let _ = Self::_NONZERO_TAIL;
+        const { Self::check_non_zero_tail() };
         &mut self.as_mut_slice()[index]
     }
 }

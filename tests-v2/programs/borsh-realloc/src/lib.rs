@@ -1,3 +1,5 @@
+#![allow(unused_variables)]
+
 extern crate alloc;
 
 use anchor_lang::prelude::*;

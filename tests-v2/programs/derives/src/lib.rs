@@ -192,8 +192,8 @@ pub mod derives_test {
     #[discrim = 1]
     pub fn bump(ctx: &mut Context<Bump>, amount: u64, step: i32) -> Result<()> {
         let c = &mut ctx.accounts.counter;
-        c.value = c.value + amount;
-        c.delta = c.delta + step;
+        c.value += amount;
+        c.delta += step;
         c.active = PodBool::from(true);
         c.mode = PodMode::Active;
         emit!(Bumped {
@@ -223,10 +223,10 @@ pub mod derives_test {
         let c = &ctx.accounts.counter;
         // Comparison ops (PartialOrd + PartialEq<native>).
         if c.value == 0u64 {
-            return Err(ProgramError::InvalidAccountData.into());
+            return Err(ProgramError::InvalidAccountData);
         }
         if c.value < PodU64::from(1u64) {
-            return Err(ProgramError::InvalidAccountData.into());
+            return Err(ProgramError::InvalidAccountData);
         }
         // Checked arith — should succeed for values < MAX.
         let _ = c
@@ -236,7 +236,7 @@ pub mod derives_test {
         let _ = c.value.saturating_sub(1u64);
         // pod_wrapper comparison crosses the PodMode ↔ Mode boundary.
         if c.mode == Mode::Idle {
-            return Err(ProgramError::InvalidAccountData.into());
+            return Err(ProgramError::InvalidAccountData);
         }
         Ok(())
     }
@@ -275,14 +275,14 @@ pub mod derives_test {
 
 fn require_authority(ctx: &Context<Privileged>) -> Result<()> {
     if ctx.accounts.authority.account().address() != ctx.accounts.expected.account().address() {
-        return Err(ProgramError::MissingRequiredSignature.into());
+        return Err(ProgramError::MissingRequiredSignature);
     }
     Ok(())
 }
 
 fn require_amount_under_cap(amount: u64) -> Result<()> {
     if amount >= (MAX_DEPTH as u64) * 1_000 {
-        return Err(ProgramError::InvalidArgument.into());
+        return Err(ProgramError::InvalidArgument);
     }
     Ok(())
 }

@@ -1,3 +1,5 @@
+#![allow(unexpected_cfgs)]
+
 use {
     anchor_lang::{bytemuck::bytes_of, prelude::*, programs::Token2022, AnchorAccount, Id},
     anchor_spl::{
@@ -311,7 +313,7 @@ fn write_mint_observation(
     mint_authority: Option<[u8; 32]>,
     freeze_authority: Option<[u8; 32]>,
 ) -> Result<()> {
-    let mut out_view = out.account().clone();
+    let mut out_view = *out.account();
     let data = unsafe { out_view.borrow_unchecked_mut() };
     clear(data);
     data[0] = tag;
@@ -323,6 +325,7 @@ fn write_mint_observation(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn write_token_account_observation(
     out: &UncheckedAccount,
     tag: u8,
@@ -335,7 +338,7 @@ fn write_token_account_observation(
     delegated_amount: u64,
     close_authority: Option<[u8; 32]>,
 ) -> Result<()> {
-    let mut out_view = out.account().clone();
+    let mut out_view = *out.account();
     let data = unsafe { out_view.borrow_unchecked_mut() };
     clear(data);
     data[0] = tag;
@@ -357,7 +360,7 @@ fn write_extension_observation(
     status: u8,
     extension_data: &[u8],
 ) -> Result<()> {
-    let mut out_view = out.account().clone();
+    let mut out_view = *out.account();
     let data = unsafe { out_view.borrow_unchecked_mut() };
     clear(data);
     data[0] = tag;

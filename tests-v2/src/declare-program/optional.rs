@@ -41,9 +41,9 @@ fn setup() -> (LiteSVM, Keypair) {
     );
 
     let mut svm = LiteSVM::new();
-    svm.add_program_from_file(optional_callee_id(), &deploy_dir.join("optional_callee.so"))
+    svm.add_program_from_file(optional_callee_id(), deploy_dir.join("optional_callee.so"))
         .expect("failed to load optional_callee program");
-    svm.add_program_from_file(caller_id(), &deploy_dir.join("declare_program_optional.so"))
+    svm.add_program_from_file(caller_id(), deploy_dir.join("declare_program_optional.so"))
         .expect("failed to load declare_program_optional program");
 
     let payer = keypair_for("declare-program-optional-payer");

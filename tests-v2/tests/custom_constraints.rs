@@ -50,7 +50,7 @@ fn setup() -> (LiteSVM, Keypair) {
     );
 
     let mut svm = LiteSVM::new();
-    svm.add_program_from_file(program_id(), &deploy_dir.join("custom_constraints.so"))
+    svm.add_program_from_file(program_id(), deploy_dir.join("custom_constraints.so"))
         .expect("load custom-constraints program");
 
     let payer = keypair_for("custom-constraints-payer");

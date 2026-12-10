@@ -56,11 +56,11 @@ fn setup() -> (LiteSVM, Keypair) {
     );
 
     let mut svm = LiteSVM::new();
-    svm.add_program_from_file(spoof_id(), &deploy_dir.join("return_spoof.so"))
+    svm.add_program_from_file(spoof_id(), deploy_dir.join("return_spoof.so"))
         .expect("failed to load return_spoof program");
-    svm.add_program_from_file(callee_id(), &deploy_dir.join("return_callee.so"))
+    svm.add_program_from_file(callee_id(), deploy_dir.join("return_callee.so"))
         .expect("failed to load return_callee program");
-    svm.add_program_from_file(caller_id(), &deploy_dir.join("declare_program_returns.so"))
+    svm.add_program_from_file(caller_id(), deploy_dir.join("declare_program_returns.so"))
         .expect("failed to load declare_program_returns program");
 
     let payer = keypair_for("declare-program-returns-payer");

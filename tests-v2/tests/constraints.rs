@@ -117,6 +117,7 @@ fn call(
     Ok(())
 }
 
+#[allow(clippy::result_large_err)]
 fn call_raw(
     svm: &mut LiteSVM,
     payer: &Keypair,
@@ -608,7 +609,7 @@ fn close_self_close_rejected() {
         vec![AccountMeta::new(data, false), AccountMeta::new(data, false)],
         &[],
     );
-    let rendered = format!("{:?}", result.as_ref().err().expect("should fail").err);
+    let rendered = format!("{:?}", result.as_ref().expect_err("should fail").err);
     assert!(
         rendered.contains(&format!("Custom({CONSTRAINT_CLOSE})")),
         "expected ConstraintClose rejection, got: {rendered}",
@@ -975,6 +976,7 @@ fn address_into_from_ref_mismatch_rejected() {
 // when multiple checks would fail, the first one in source order wins —
 // proving the emitter preserves the declared evaluation order.
 
+#[allow(clippy::result_large_err)]
 fn call_multi(
     svm: &mut LiteSVM,
     payer: &Keypair,

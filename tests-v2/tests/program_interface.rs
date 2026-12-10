@@ -101,7 +101,7 @@ fn nested_account_metas_are_flattened_in_idl_order() {
     let authority = Pubkey::new_unique();
     let vault = Pubkey::new_unique();
     let metas = accounts::NestedOuter {
-        nested: accounts::AuthorityOnly { authority }.into(),
+        nested: accounts::AuthorityOnly { authority },
         vault,
     }
     .to_account_metas(None);
