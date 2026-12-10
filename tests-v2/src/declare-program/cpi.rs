@@ -84,13 +84,13 @@ fn setup() -> (LiteSVM, Keypair) {
     );
 
     let mut svm = LiteSVM::new();
-    svm.add_program_from_file(external_cpi_id(), &deploy_dir.join("external_cpi.so"))
+    svm.add_program_from_file(external_cpi_id(), deploy_dir.join("external_cpi.so"))
         .expect("failed to load external_cpi program");
-    svm.add_program_from_file(alt_cpi_id(), &deploy_dir.join("alt_cpi.so"))
+    svm.add_program_from_file(alt_cpi_id(), deploy_dir.join("alt_cpi.so"))
         .expect("failed to load alt_cpi program");
-    svm.add_program_from_file(hash_cpi_id(), &deploy_dir.join("hash_cpi.so"))
+    svm.add_program_from_file(hash_cpi_id(), deploy_dir.join("hash_cpi.so"))
         .expect("failed to load hash_cpi program");
-    svm.add_program_from_file(caller_id(), &deploy_dir.join("declare_program_cpi.so"))
+    svm.add_program_from_file(caller_id(), deploy_dir.join("declare_program_cpi.so"))
         .expect("failed to load declare_program program");
 
     let payer = keypair_for("declare-program-payer");
@@ -362,7 +362,7 @@ fn declared_account_metas_preserve_flags_and_composites() {
     let vault = Pubkey::new_unique();
     let payer = Pubkey::new_unique();
     let metas = external::accounts::Composite {
-        inner: external::accounts::nested::Inner { authority, vault }.into(),
+        inner: external::accounts::nested::Inner { authority, vault },
         payer,
     }
     .to_account_metas(None);
@@ -385,7 +385,7 @@ fn declared_cpi_idl_account_metas_preserve_flags_and_composites() {
     let data = Pubkey::new_unique();
     let authority = Pubkey::new_unique();
     let metas = external_cpi::accounts::Composite {
-        inner: external_cpi::accounts::nested::Inner { data, authority }.into(),
+        inner: external_cpi::accounts::nested::Inner { data, authority },
         payer,
     }
     .to_account_metas(None);

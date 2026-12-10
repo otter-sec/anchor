@@ -42,7 +42,7 @@ pub trait TryAccounts: Bumps + Sized {
     fn update_accounts(&mut self) -> Result<(), ProgramError>;
 
     #[doc(hidden)]
-    fn exit_accounts<'ix>(&mut self, ix_data: &'ix [u8]) -> Result<(), ProgramError>;
+    fn exit_accounts(&mut self, ix_data: &[u8]) -> Result<(), ProgramError>;
 }
 
 /// Run a handler inside a fully-constructed [`Context`].
