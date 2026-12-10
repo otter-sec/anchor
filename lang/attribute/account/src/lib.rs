@@ -292,7 +292,9 @@ pub fn account(
                     }
 
                     fn try_deserialize_unchecked(buf: &mut &[u8]) -> anchor_lang::Result<Self> {
-                        let mut data: &[u8] = &buf[#disc.len()..];
+                        let mut data = buf
+                            .get(#disc.len()..)
+                            .ok_or(anchor_lang::error::ErrorCode::AccountDidNotDeserialize)?;
                         AnchorDeserialize::deserialize(&mut data)
                             .map_err(|_| anchor_lang::error::ErrorCode::AccountDidNotDeserialize.into())
                     }

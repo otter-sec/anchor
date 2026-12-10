@@ -42,6 +42,43 @@ pub fn test_account_parser() {
         Ok(_) => panic!("Expected PackedAccount account variant"),
         Err(e) => panic!("Expected Ok result, got error: {:?}", e),
     }
+
+    // Correct discriminator but missing, undersized or oversized zero-copy body
+    let packed_bytes = anchor_lang::__private::bytemuck::bytes_of(&packed_account);
+    assert!(Account::parse(PACKED_DISC).is_err());
+    assert!(Account::parse(&[PACKED_DISC, &packed_bytes[1..]].concat()).is_err());
+    assert!(Account::parse(&[PACKED_DISC, packed_bytes, &[0]].concat()).is_err());
+}
+
+#[test]
+pub fn test_account_deserialize_invalid_length() {
+    use external::accounts::{MyAccount, PackedAccount};
+
+    fn assert_did_not_deserialize<T>(result: Result<T>, case: &str) {
+        let expected = Error::from(ErrorCode::AccountDidNotDeserialize);
+        assert_eq!(result.err(), Some(expected), "{case}");
+    }
+
+    // Buffer ends inside the discriminator
+    let zeros = [0; 8];
+    for len in 0..MyAccount::DISCRIMINATOR.len() {
+        let result = MyAccount::try_deserialize_unchecked(&mut &zeros[..len]);
+        assert_did_not_deserialize(result, &format!("borsh, length {len}"));
+    }
+    for len in 0..PackedAccount::DISCRIMINATOR.len() {
+        let result = PackedAccount::try_deserialize_unchecked(&mut &zeros[..len]);
+        assert_did_not_deserialize(result, &format!("zero-copy, length {len}"));
+    }
+
+    // Correct discriminator but undersized or oversized zero-copy body
+    let disc = PackedAccount::DISCRIMINATOR;
+    let body = [0; std::mem::size_of::<PackedAccount>()];
+    let undersized = [disc, &body[1..]].concat();
+    let oversized = [disc, &body, &[0]].concat();
+    for (case, data) in [("undersized", &undersized), ("oversized", &oversized)] {
+        let result = PackedAccount::try_deserialize(&mut &data[..]);
+        assert_did_not_deserialize(result, case);
+    }
 }
 
 #[test]

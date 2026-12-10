@@ -63,7 +63,8 @@ pub fn gen_lazy(strct: &syn::ItemStruct) -> syn::Result<TokenStream> {
                 if #ty_as_lazy::SIZED {
                     #ty_as_lazy::size_of(&[])
                 } else {
-                    #ty_as_lazy::size_of(&self.__info.data.borrow()[self.#offset_of_ident()..])
+                    let data = self.__info.data.borrow();
+                    #ty_as_lazy::size_of(data.get(self.#offset_of_ident()..).unwrap_or(&[]))
                 }
             };
 
@@ -124,9 +125,11 @@ pub fn gen_lazy(strct: &syn::ItemStruct) -> syn::Result<TokenStream> {
                     let offset = self.#offset_of_ident();
                     let size = self.#size_of_ident();
                     let data = self.__info.data.borrow();
-                    let val = anchor_lang::AnchorDeserialize::try_from_slice(
-                        &data[offset..offset + size]
-                    )?;
+                    let field_data = data
+                        .get(offset..)
+                        .and_then(|data| data.get(..size))
+                        .ok_or(anchor_lang::error::ErrorCode::AccountDidNotDeserialize)?;
+                    let val = anchor_lang::AnchorDeserialize::try_from_slice(field_data)?;
                     unsafe {
                         ::core::ptr::addr_of_mut!(
                             (*self.__account.borrow_mut().as_mut_ptr()).#field_ident
@@ -233,8 +236,11 @@ pub fn gen_lazy(strct: &syn::ItemStruct) -> syn::Result<TokenStream> {
                 if all_uninit {
                     // Nothing is initialized, initialize all
                     let offset = #disc_len;
-                    let mut data = self.__info.data.borrow();
-                    let val = anchor_lang::AnchorDeserialize::deserialize(&mut &data[offset..])?;
+                    let data = self.__info.data.borrow();
+                    let mut body = data
+                        .get(offset..)
+                        .ok_or(anchor_lang::error::ErrorCode::AccountDidNotDeserialize)?;
+                    let val = anchor_lang::AnchorDeserialize::deserialize(&mut body)?;
                     unsafe { self.__account.borrow_mut().as_mut_ptr().write(val) };
 
                     // Set fields to initialized
