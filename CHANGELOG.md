@@ -36,6 +36,7 @@ The minor version will be incremented upon a breaking change and the patch versi
 - lang: Reject `seeds::program` with `init` regardless of constraint order ([#5192](https://github.com/otter-sec/anchor/pull/5192)).
 - cli: Fix generated projects with `--anchor-version v2` ([#5187](https://github.com/otter-sec/anchor/pull/5187)).
 - cli: Keep a custom provider `ws` URL when rewriting `Anchor.toml` ([#5194](https://github.com/otter-sec/anchor/pull/5194)).
+- cli: Strip the Borsh length prefix from `Vec<u8>` argument seeds in `anchor codama convert`, so generated clients derive the same PDA as the program ([#5378](https://github.com/otter-sec/anchor/pull/5378)).
 - cli: Restore `--verifiable` for deploys, now on `anchor program deploy`, so the `target/verifiable` build can be deployed again without the deprecated `anchor deploy` ([#5223](https://github.com/otter-sec/anchor/pull/5223)).
 - ts: Resolve the generic arguments of generic types nested in a generic type, so IDLs such as the generics test program can be decoded ([#5158](https://github.com/otter-sec/anchor/pull/5158)).
 - lang, ts: Improve error message wording, and sync messages between TS and Rust ([#4772](https://github.com/otter-sec/anchor/pull/4772)).
