@@ -246,6 +246,10 @@ where
         // Solana guarantees account data buffers are 8-byte aligned. Headers
         // demanding stricter alignment, or schemas that place the header at a
         // misaligned offset, would make the cached `header_ptr` invalid.
+        //
+        // We disable this check on non-Solana platforms because it falsely flags u128/i128.
+        // These are align 8 on Solana but not on other platforms.
+        #[cfg(target_os = "solana")]
         const {
             assert!(
                 core::mem::align_of::<H>() <= 8,
