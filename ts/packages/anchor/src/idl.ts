@@ -465,7 +465,7 @@ export function decodeIdlAccountRaw(data: Buffer) {
   // format. The data is still parsed as JSON.
   if (format !== Format.Json && format !== Format.None) {
     throw new Error(
-      `IDL has data format '${format}', only JSON IDLs (${Format.Json}) are supported`
+      `IDL has data format '${format}', only JSON IDLs (${Format.Json}) and (${Format.None}) are supported`
     );
   }
   offset += 1;

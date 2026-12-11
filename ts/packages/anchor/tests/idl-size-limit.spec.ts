@@ -172,7 +172,7 @@ describe("decodeIdlAccount", () => {
     const data = idlAccount(otherIdl, MetadataCompression.Zlib, format);
 
     expect(() => decodeIdlAccount(data)).toThrow(
-      `IDL has data format '${format}', only JSON IDLs (1) are supported`
+      `IDL has data format '${format}', only JSON IDLs (1) and (0) are supported`
     );
   });
 
