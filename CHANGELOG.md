@@ -12,6 +12,7 @@ The minor version will be incremented upon a breaking change and the patch versi
 
 ### Features
 
+- Anchor v2 implements `AsRef<Self>` and `AsMut<Self>` for `Slab`, allowing a slab to serve as an `AccountConstraint` value ([#5408](https://github.com/otter-sec/anchor/pull/5408)).
 - `declare_program!` exposes nested account groups through `accounts::nested` and `cpi::accounts::nested`.
 
 ### Fixes
