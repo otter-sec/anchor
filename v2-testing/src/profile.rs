@@ -59,9 +59,7 @@ fn as_bytes<T>(slice: &[T]) -> &[u8] {
     // Safety: T is a fixed-size POD (in practice `[u64; 12]`) — reinterpreting
     // its byte image is a well-defined operation on stable Rust so long as
     // we don't write through it.
-    unsafe {
-        std::slice::from_raw_parts(slice.as_ptr() as *const u8, std::mem::size_of_val(slice))
-    }
+    unsafe { std::slice::from_raw_parts(slice.as_ptr() as *const u8, std::mem::size_of_val(slice)) }
 }
 
 const DEFAULT_DIR: &str = "target/anchor-v2-profile";

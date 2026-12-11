@@ -219,9 +219,8 @@ pub fn parse_account_attrs(attrs: &[Attribute]) -> syn::Result<AccountAttrs> {
                         return Err(syn::Error::new(
                             ident.span(),
                             "`dup` is not supported: `Signer`, `SystemAccount`, \
-                             `UncheckedAccount`, and `Program` accounts may alias without \
-                             it, and data accounts reject conflicting borrows of an alias \
-                             at load time",
+                             `UncheckedAccount`, and `Program` accounts may alias without it, and \
+                             data accounts reject conflicting borrows of an alias at load time",
                         ));
                     }
                     "update" => {
@@ -1141,7 +1140,8 @@ fn validate_associated_token_init_refs(
             return Err(syn::Error::new(
                 ident.span(),
                 format!(
-                    "`associated_token` constraints cannot reference optional account `{ident}` during init"
+                    "`associated_token` constraints cannot reference optional account `{ident}` \
+                     during init"
                 ),
             ));
         }
@@ -1664,10 +1664,7 @@ fn reject_optional_sibling_seeds(
 ) -> syn::Result<()> {
     for seed in seeds {
         let Expr::Path(ep) = seed else { continue };
-        if ep.qself.is_some()
-            || ep.path.leading_colon.is_some()
-            || ep.path.segments.len() != 1
-        {
+        if ep.qself.is_some() || ep.path.leading_colon.is_some() || ep.path.segments.len() != 1 {
             continue;
         }
         let seg = &ep.path.segments[0];
@@ -1681,8 +1678,8 @@ fn reject_optional_sibling_seeds(
         {
             return Err(syn::Error::new(
                 ident.span(),
-                "optional account fields cannot be used as PDA seeds; \
-                 use a non-optional account for seed derivation",
+                "optional account fields cannot be used as PDA seeds; use a non-optional account \
+                 for seed derivation",
             ));
         }
     }
@@ -3871,7 +3868,8 @@ mod tests {
         };
         assert!(
             err.to_string().contains(
-                "`extensions::metadata_pointer_metadata_address` cannot reference `mint` while that account is still being initialized"
+                "`extensions::metadata_pointer_metadata_address` cannot reference `mint` while \
+                 that account is still being initialized"
             ),
             "unexpected error: {err}"
         );
@@ -3932,7 +3930,8 @@ mod tests {
         };
         assert!(
             err.to_string().contains(
-                "`extensions::metadata_pointer_authority` cannot reference `mint` while that account is still being initialized"
+                "`extensions::metadata_pointer_authority` cannot reference `mint` while that \
+                 account is still being initialized"
             ),
             "unexpected error: {err}"
         );

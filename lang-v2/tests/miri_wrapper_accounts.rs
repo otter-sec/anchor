@@ -7,12 +7,11 @@
 //!
 //! Run: `cargo +nightly miri test -p anchor-lang --test miri_wrapper_accounts`
 
-use anchor_lang::testing::AccountBuffer;
-
 use anchor_lang::{
     accounts::{SystemAccount, Sysvar, SysvarInstructions, UncheckedAccount},
     prelude::{Program, Signer},
     programs::{System, Token},
+    testing::AccountBuffer,
     AnchorAccount,
 };
 

@@ -1,7 +1,5 @@
 use {
-    anchor_lang::prelude::*,
-    core::ops::Deref,
-    pinocchio::account::AccountView,
+    anchor_lang::prelude::*, core::ops::Deref, pinocchio::account::AccountView,
     solana_program_error::ProgramError,
 };
 

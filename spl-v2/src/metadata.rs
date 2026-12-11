@@ -8,7 +8,6 @@
 extern crate alloc;
 
 pub use mpl_token_metadata;
-
 use {
     anchor_lang::{
         idl_build::IdlAccountType, require, AccountDeserialize, AnchorAccount, CpiContext,

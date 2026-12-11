@@ -44,8 +44,7 @@ fn pod_account_deserializes_full_bytes_in_checked_and_unchecked_modes() {
 #[test]
 fn borsh_account_deserializes_full_bytes_in_checked_and_unchecked_modes() {
     let payload =
-        anchor_lang::wincode::config::serialize(&BorshCounter { value: 11 }, BORSH_CONFIG)
-            .unwrap();
+        anchor_lang::wincode::config::serialize(&BorshCounter { value: 11 }, BORSH_CONFIG).unwrap();
     let full = full_account_bytes::<BorshCounter>(&payload);
 
     let mut checked = full.as_slice();

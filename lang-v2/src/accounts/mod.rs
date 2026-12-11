@@ -19,7 +19,7 @@ pub use {
     slab::Slab,
     slab_hooks::{SlabInit, SlabSchema},
     system_account::SystemAccount,
-    sysvar::{SysvarInstructions, Sysvar, SysvarId, SysvarLoad},
+    sysvar::{Sysvar, SysvarId, SysvarInstructions, SysvarLoad},
     unchecked_account::UncheckedAccount,
 };
 #[doc(hidden)]

@@ -38,7 +38,8 @@ pub trait SysvarId {
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a sysvar Anchor can load",
     label = "unsupported sysvar",
-    note = "A sysvar needs both `SysvarId` (its well-known address) and `SysvarLoad` (how to read its value)."
+    note = "A sysvar needs both `SysvarId` (its well-known address) and `SysvarLoad` (how to read \
+            its value)."
 )]
 pub trait SysvarLoad: SysvarId + Sized {
     /// Read the sysvar's value.
