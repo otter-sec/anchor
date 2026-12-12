@@ -10,7 +10,7 @@ use {
         fs,
         io::IsTerminal,
         path::{Path, PathBuf},
-        process::Command,
+        process::{Command, ExitStatus},
     },
 };
 
@@ -384,7 +384,7 @@ pub fn entry(opts: Cli) -> Result<()> {
     }
 }
 
-fn anchor_proxy() -> Result<()> {
+fn anchor_proxy() -> Result<ExitStatus> {
     let args = std::env::args().skip(1).collect::<Vec<String>>();
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
 
@@ -435,7 +435,7 @@ fn spawn_anchor(
     binary_path: PathBuf,
     args: Vec<String>,
     enable_next_lockfile_bump: bool,
-) -> Result<()> {
+) -> Result<ExitStatus> {
     let cargo_proxy = CargoProxy::new()?;
     let path = env::join_paths(
         [
@@ -459,16 +459,7 @@ fn spawn_anchor(
         command.env(CARGO_NEXT_LOCKFILE_BUMP_ENV, "true");
     }
 
-    let exit = command
-        .spawn()?
-        .wait_with_output()
-        .expect("Failed to run anchor-cli");
-
-    if !exit.status.success() {
-        std::process::exit(exit.status.code().unwrap_or(1));
-    }
-
-    Ok(())
+    command.status().context("running resolved Anchor CLI")
 }
 
 /// Owns the temporary `cargo` entry point and the Cargo executable it delegates to.
@@ -520,7 +511,7 @@ fn find_real_cargo(current_exe: &Path) -> Result<PathBuf> {
 /// Only an unversioned `+nightly` selector is pinned. Every other invocation,
 /// including `cargo build-sbf` and explicitly dated toolchains, is forwarded
 /// unchanged to the real Cargo executable.
-fn cargo_proxy() -> Result<()> {
+fn cargo_proxy() -> Result<ExitStatus> {
     let real_cargo =
         env::var_os(REAL_CARGO_ENV).ok_or_else(|| anyhow!("{REAL_CARGO_ENV} is not set"))?;
     let mut args = env::args_os().skip(1).collect::<Vec<_>>();
@@ -535,15 +526,10 @@ fn cargo_proxy() -> Result<()> {
         ensure_idl_nightly_installed(&resolution.version)?;
     }
 
-    let status = Command::new(real_cargo)
+    Command::new(real_cargo)
         .args(args)
         .status()
-        .context("running Cargo through AVM proxy")?;
-    if !status.success() {
-        std::process::exit(status.code().unwrap_or(1));
-    }
-
-    Ok(())
+        .context("running Cargo through AVM proxy")
 }
 
 /// Rewrite `+nightly` to the pinned IDL nightly and report whether it changed.
@@ -838,24 +824,24 @@ fn ensure_resolved_binary(resolution: &Resolution) -> Result<PathBuf> {
 
 fn main() -> Result<()> {
     // If the binary is named `anchor` or `cargo` then run the relevant proxy.
-    if let Some(stem) = std::env::args()
+    let status = match env::args()
         .next()
-        .as_ref()
-        .and_then(|s| std::path::Path::new(s).file_stem().and_then(OsStr::to_str))
+        .as_deref()
+        .and_then(|arg| Path::new(arg).file_stem())
+        .and_then(OsStr::to_str)
     {
-        if stem == "anchor" {
-            return anchor_proxy();
+        Some("anchor") => anchor_proxy(),
+        Some("cargo") => cargo_proxy(),
+        _ => {
+            avm::ensure_paths();
+            return entry(Cli::parse());
         }
-        if stem == "cargo" {
-            return cargo_proxy();
-        }
+    }?;
+
+    if !status.success() {
+        ::std::process::exit(status.code().unwrap_or(1));
     }
-
-    // Make sure the user's home directory is setup with the paths required by AVM.
-    avm::ensure_paths();
-
-    let opt = Cli::parse();
-    entry(opt)
+    Ok(())
 }
 
 #[cfg(test)]
