@@ -462,6 +462,7 @@ exit 0
             .env("AVM_HOME", &self.avm_home)
             .env("HOME", self._temp.path().join("home"))
             .env("PATH", path)
+            .env("TMPDIR", self._temp.path())
             .env_remove("RUSTUP_TOOLCHAIN")
             .env_remove("CARGO_UNSTABLE_NEXT_LOCKFILE_BUMP")
             .env("AVM_TEST_ANCHOR_LOG", &self.log_path)
@@ -612,6 +613,47 @@ fn anchor_stub_pins_only_unversioned_nightly_cargo_invocations() {
         rustup_log.contains("toolchain link 1.95.0-sbpf-solana-v1.57"),
         "{rustup_log}"
     );
+}
+
+#[test]
+fn anchor_stub_cleans_up_cargo_proxy_after_child_exit() {
+    let fixture = Fixture::new();
+    let project = fixture.project("cargo-proxy-cleanup");
+    fixture.write_avm_version("1.0.2");
+    fixture.install_fake_solana("3.1.10");
+    fixture.cache_platform_tools("v1.57");
+    fs::write(
+        fixture.avm_home.join(".cargo-build-sbf-check"),
+        format!("{}\nv1.57\n", chrono::Utc::now().timestamp()),
+    )
+    .unwrap();
+    write_executable(&fixture.path_bin.join("cargo"), "#!/bin/sh\nexit 0\n");
+    write_executable(
+        &fixture.avm_home_bin().join("anchor-1.0.2"),
+        r#"#!/bin/sh
+proxy_dir=${PATH%%:*}
+test -x "$proxy_dir/cargo" || exit 99
+printf '%s\n' "$proxy_dir"
+if [ "$1" = "signal" ]; then
+  kill -TERM "$$"
+fi
+exit "$1"
+"#,
+    );
+
+    for (arg, code) in [("0", 0), ("42", 42), ("signal", 1)] {
+        let output = fixture.run_anchor(&project, [arg]);
+        assert_eq!(
+            output.status.code(),
+            Some(code),
+            "child case {arg}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let stdout = String::from_utf8(output.stdout).expect("Cargo proxy directory");
+        let proxy_dir = Path::new(stdout.trim_end());
+        assert!(proxy_dir.starts_with(fixture._temp.path()), "{proxy_dir:?}");
+        assert!(!proxy_dir.exists(), "child case {arg} left {proxy_dir:?}");
+    }
 }
 
 #[test]
