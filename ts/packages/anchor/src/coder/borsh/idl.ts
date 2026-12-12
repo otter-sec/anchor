@@ -782,11 +782,13 @@ export class IdlCoder {
         if (args.length > 0) {
           if (!isDefined) return args;
 
-          if (args[0].kind === "type" && args[1].kind === "const") {
+          if (args[0].kind === "type") {
             return [
               {
                 kind: "type",
-                type: { array: [args[0].type, +args[1].value] },
+                type: {
+                  array: [args[0].type, IdlCoder.resolveArrayLen(len, args)],
+                },
               },
             ];
           }
