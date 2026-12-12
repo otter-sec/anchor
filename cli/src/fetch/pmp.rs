@@ -29,10 +29,6 @@ use {
 const PMP_PROGRAM_ID: Pubkey = pubkey!("ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S");
 const IDL_SEED: &str = "idl";
 const SEED_SIZE: usize = 16;
-const METADATA_SEED_PADDING: usize = 14;
-
-// Buffer accounts include a fixed header before the staged metadata payload bytes begin.
-const PMP_BUFFER_HEADER_SIZE: usize = 1 + 32 + 32 + 1 + SEED_SIZE + METADATA_SEED_PADDING;
 
 // Mirrors the Program Metadata instruction discriminators so historical fetch can decode the raw
 // compiled instructions it replays from transaction history.
@@ -442,16 +438,14 @@ fn fetch_pmp_idl_from_transaction(
     Ok(recovered)
 }
 
-// Replays a separate PMP buffer account up to a target slot and returns just the staged payload
-// bytes stored after its fixed header.
+// Replays a separate PMP buffer account up to a target slot and returns the
+// staged payload bytes it holds.
 fn reconstruct_buffer_bytes(
     client: &RpcClient,
     buffer_address: &Pubkey,
     before_or_at_slot: u64,
     tuning: &FetchTuning,
 ) -> std::result::Result<Vec<u8>, PmpFetchError> {
-    // Buffer-backed PMP updates replay the buffer account's Write history up to the metadata slot
-    // and then strip the fixed account header to recover the staged payload bytes.
     let writes_in_order =
         reconstruct_prior_writes(client, buffer_address, before_or_at_slot, tuning)?.writes;
     apply_buffer_writes_to_bytes(writes_in_order).map_err(|err| {
@@ -492,8 +486,9 @@ fn reconstruct_prior_writes(
     fetch_buffer_writes_in_order(client, account_address, &eligible, tuning)
 }
 
-// Applies the recovered write spans to a byte vector and strips the fixed PMP buffer header to
-// produce the staged metadata payload.
+// Applies the recovered write spans to a byte vector to produce the staged
+// metadata payload. Offsets are relative to the data section because the
+// program adds `Buffer::LEN` to them.
 fn apply_buffer_writes_to_bytes(buffer_writes: Vec<BufferWrite>) -> Result<Vec<u8>> {
     let mut highest_end = 0usize;
 
@@ -518,14 +513,7 @@ fn apply_buffer_writes_to_bytes(buffer_writes: Vec<BufferWrite>) -> Result<Vec<u
         buffer[write.offset..end].copy_from_slice(&write.bytes);
     }
 
-    // Allocate stamps the buffer discriminator on-chain; reconstruction only sees user Writes,
-    // so we just verify there's room for the header and slice the data section out of it.
-    let header_end = PMP_BUFFER_HEADER_SIZE;
-    if buffer.len() < header_end {
-        bail!("does not decode as a PMP buffer");
-    }
-
-    Ok(buffer[header_end..].to_vec())
+    Ok(buffer)
 }
 
 // Fetches and replays all relevant buffer-write transactions in chronological order, preserving
@@ -1099,22 +1087,60 @@ mod tests {
 
     #[test]
     fn ordered_buffer_writes_apply_newest_last() {
-        let header_len = PMP_BUFFER_HEADER_SIZE;
-        let initial = vec![0u8; header_len + 4];
-
         let out = apply_buffer_writes_to_bytes(vec![
             BufferWrite {
                 offset: 0,
-                bytes: initial,
+                bytes: b"old!".to_vec(),
             },
             BufferWrite {
-                offset: header_len,
+                offset: 0,
                 bytes: b"new!".to_vec(),
             },
         ])
         .unwrap();
 
         assert_eq!(out, b"new!");
+    }
+
+    #[test]
+    fn chunked_buffer_writes_decode_as_zlib_json() {
+        use {
+            flate2::{write::ZlibEncoder, Compression},
+            std::io::Write,
+        };
+
+        let instructions = (0..40)
+            .map(|i| format!(r#"{{"name":"ix_{i}","discriminator":[{i}]}}"#))
+            .collect::<Vec<_>>()
+            .join(",");
+        let input = format!(r#"{{"name":"chunked","instructions":[{instructions}]}}"#);
+        let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(input.as_bytes()).unwrap();
+        let compressed = encoder.finish().unwrap();
+        let (first, second) = compressed.split_at(compressed.len() / 2);
+
+        let staged = apply_buffer_writes_to_bytes(vec![
+            BufferWrite {
+                offset: 0,
+                bytes: first.to_vec(),
+            },
+            BufferWrite {
+                offset: first.len(),
+                bytes: second.to_vec(),
+            },
+        ])
+        .unwrap();
+
+        let decoded = PmpMetadataHeader {
+            encoding: MetadataEncoding::Utf8,
+            compression: MetadataCompression::Zlib,
+            format: MetadataFormat::Json,
+            data_source: MetadataDataSource::Direct,
+        }
+        .decode_direct(&staged)
+        .unwrap();
+
+        assert_eq!(decoded, input.as_bytes());
     }
 
     #[test]
