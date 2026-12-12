@@ -62,6 +62,14 @@ class LazyDefinedLayout extends Layout {
   }
 }
 
+// Remembers the generic parameter an argument was bound to, so array lengths
+// match by name when several consts are in scope, as in `[[u8; N]; M]`.
+type BoundGenericArg = IdlGenericArg & { param?: string };
+
+function bindParam(arg: IdlGenericArg, param: string): BoundGenericArg {
+  return { ...arg, param };
+}
+
 // Identifies a defined type on the recursion stack. A generic type is keyed
 // by its arguments too, so `Nested<u32, Nested<u32, u64>>` is not mistaken
 // for a recursive type.
@@ -677,12 +685,17 @@ export class IdlCoder {
    */
   private static resolveArrayLen(
     len: IdlArrayLen,
-    genericArgs?: IdlGenericArg[] | null
+    genericArgs?: BoundGenericArg[] | null
   ): number {
     if (typeof len === "number") return len;
 
+    const param = len.generic;
     if (genericArgs) {
-      const genericLen = genericArgs.find((g) => g.kind === "const");
+      // Prefer the argument bound to this length's parameter; fall back to the
+      // first const for argument lists that carry no parameter names.
+      const genericLen =
+        genericArgs.find((g) => g.kind === "const" && g.param === param) ??
+        genericArgs.find((g) => g.kind === "const");
       if (genericLen?.kind === "const") {
         len = +genericLen.value;
       }
@@ -775,7 +788,7 @@ export class IdlCoder {
             (g) => g.name === len.generic
           );
           if (matchingGeneric !== -1) {
-            args.push(genericArgs[matchingGeneric]);
+            args.push(bindParam(genericArgs[matchingGeneric], len.generic));
           }
         }
 
