@@ -2,32 +2,7 @@ import BN from "bn.js";
 import * as BufferLayout from "buffer-layout";
 import { Layout } from "buffer-layout";
 import { PublicKey } from "@solana/web3.js";
-
-function formatProperty(property?: string): string {
-  return property ? ` for "${property}"` : "";
-}
-
-// The fixed-width reads below go through `BufferLayout.blob`, which slices
-// with `Buffer.subarray` and so clamps at the end of the buffer instead of
-// failing. Check the bytes are there first. Copied from the guard in
-// `@anchor-lang/borsh`, which this package does not depend on, so the two
-// report a short buffer the same way.
-function assertReadableBytes(
-  b: Buffer,
-  offset: number,
-  size: number,
-  kind: string,
-  property?: string
-) {
-  const remaining = Math.max(0, b.length - offset);
-  if (offset < 0 || size < 0 || remaining < size) {
-    throw new RangeError(
-      `Invalid ${kind}${formatProperty(
-        property
-      )}: need ${size} bytes, only ${remaining} remaining bytes`
-    );
-  }
-}
+import { assertReadableBytes } from "@anchor-lang/borsh";
 
 function uint64(property?: string): Layout<u64 | null> {
   return new WrappedLayout(
@@ -74,6 +49,10 @@ class WrappedLayout<T, U> extends Layout<U> {
   }
 
   decode(b: Buffer, offset = 0): U {
+    // The wrapped layout is a `BufferLayout.blob`, which slices with
+    // `Buffer.subarray` and so clamps at the end of the buffer instead of
+    // failing. A fixed-width read carries no length prefix to check, so a
+    // truncated one would decode to a smaller number or a different address.
     assertReadableBytes(b, offset, this.layout.span, this.kind, this.property);
     return this.decoder(this.layout.decode(b, offset));
   }

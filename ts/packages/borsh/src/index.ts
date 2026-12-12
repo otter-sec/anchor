@@ -210,7 +210,12 @@ function formatProperty(property?: string): string {
   return property ? ` for "${property}"` : "";
 }
 
-function assertReadableBytes(
+/**
+ * Throw unless `size` bytes can be read from `b` at `offset`, so a fixed-width
+ * read that `Buffer.subarray` would clamp is rejected instead of decoding a
+ * shorter value.
+ */
+export function assertReadableBytes(
   b: Buffer,
   offset: number,
   size: number,
