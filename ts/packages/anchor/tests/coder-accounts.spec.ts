@@ -426,4 +426,86 @@ describe("coder.accounts", () => {
     // (1 + 2 + 8). `size` counts a variable-length type as 1.
     assert.strictEqual(coder.accounts.size("GenericAccount"), 46);
   });
+
+  test("Can encode and decode nested const generic arrays", () => {
+    // `Matrix<const N: usize, const M: usize> { data: [[u8; N]; M] }` held by
+    // `Holder { m: Matrix<2, 3>, tail: u8 }`. Both consts are in scope for
+    // `data`, so each length has to resolve to its own parameter.
+    const idl: Idl = {
+      address: "Matrix11111111111111111111111111111111111111",
+      metadata: { name: "matrix", version: "0.1.0", spec: "0.1.0" },
+      instructions: [],
+      accounts: [{ name: "Holder", discriminator: [1, 2, 3, 4, 5, 6, 7, 8] }],
+      types: [
+        {
+          name: "Matrix",
+          generics: [
+            { kind: "const", name: "N", type: "usize" },
+            { kind: "const", name: "M", type: "usize" },
+          ],
+          type: {
+            kind: "struct",
+            fields: [
+              {
+                name: "data",
+                type: {
+                  array: [
+                    { array: ["u8", { generic: "N" }] },
+                    { generic: "M" },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+        {
+          name: "Holder",
+          type: {
+            kind: "struct",
+            fields: [
+              {
+                name: "m",
+                type: {
+                  defined: {
+                    name: "Matrix",
+                    generics: [
+                      { kind: "const", value: "2" },
+                      { kind: "const", value: "3" },
+                    ],
+                  },
+                },
+              },
+              { name: "tail", type: "u8" },
+            ],
+          },
+        },
+      ],
+    };
+
+    const coder = new BorshCoder(idl);
+    const holder = {
+      m: {
+        data: [
+          [1, 2],
+          [3, 4],
+          [5, 6],
+        ],
+      },
+      tail: 42,
+    };
+
+    // Borsh writes a fixed array row-major with no length prefix, so
+    // `Matrix<2, 3>` is three rows of two bytes. Same bytes as `borsh::to_vec`
+    // on the Rust structs above.
+    const expected = Buffer.from([
+      ...[1, 2], // m.data[0]: [u8; 2]
+      ...[3, 4], // m.data[1]
+      ...[5, 6], // m.data[2]
+      42, // tail: u8
+    ]);
+    assert.deepEqual(coder.types.encode("Holder", holder), expected);
+    assert.deepEqual(coder.types.decode("Holder", expected), holder);
+    // 8 for the discriminator, then 3 * 2 for `data` and 1 for `tail`.
+    assert.strictEqual(coder.accounts.size("Holder"), 15);
+  });
 });
