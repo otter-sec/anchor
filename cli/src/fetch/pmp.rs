@@ -95,7 +95,7 @@ impl TryFrom<u8> for MetadataDataSource {
     }
 }
 
-// Encodes the logical content format of the stored metadata so non-JSON formats can be rejected
+// Encodes the logical content format of the stored metadata so non-JSON payloads can be rejected
 // explicitly by IDL historical fetch.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
@@ -869,8 +869,8 @@ impl PmpMetadataHeader {
     // recovered bytes are valid JSON before returning them as an IDL candidate.
     fn decode_direct(self, bytes: &[u8]) -> std::result::Result<Vec<u8>, PmpFetchError> {
         // `None` only means no format was set: the program-metadata CLI writes
-        // it when it can't tell the format from the file, and its `fetch`
-        // ignores the format. The payload is still validated as JSON below.
+        // it when it can't tell the format from the file. The payload is still
+        // validated as JSON below.
         if !matches!(self.format, MetadataFormat::Json | MetadataFormat::None) {
             return Err(PmpFetchError::invalid_transaction(format!(
                 "unsupported PMP metadata format {:?}",
