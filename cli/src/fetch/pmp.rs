@@ -99,7 +99,7 @@ impl TryFrom<u8> for MetadataDataSource {
     }
 }
 
-// Encodes the logical content format of the stored metadata so non-JSON payloads can be rejected
+// Encodes the logical content format of the stored metadata so non-JSON formats can be rejected
 // explicitly by IDL historical fetch.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
@@ -880,7 +880,10 @@ impl PmpMetadataHeader {
     // Fully decodes a direct PMP payload according to its header fields and verifies that the
     // recovered bytes are valid JSON before returning them as an IDL candidate.
     fn decode_direct(self, bytes: &[u8]) -> std::result::Result<Vec<u8>, PmpFetchError> {
-        if self.format != MetadataFormat::Json {
+        // `None` only means no format was set: the program-metadata CLI writes
+        // it when it can't tell the format from the file, and its `fetch`
+        // ignores the format. The payload is still validated as JSON below.
+        if !matches!(self.format, MetadataFormat::Json | MetadataFormat::None) {
             return Err(PmpFetchError::invalid_transaction(format!(
                 "unsupported PMP metadata format {:?}",
                 self.format
@@ -1018,6 +1021,56 @@ mod tests {
         .unwrap();
 
         assert_eq!(decoded, input);
+    }
+
+    #[test]
+    fn decode_payload_without_a_format() {
+        let input = br#"{"name":"example"}"#;
+
+        let decoded = PmpMetadataHeader {
+            encoding: MetadataEncoding::Utf8,
+            compression: MetadataCompression::None,
+            format: MetadataFormat::None,
+            data_source: MetadataDataSource::Direct,
+        }
+        .decode_direct(input)
+        .unwrap();
+
+        assert_eq!(decoded, input);
+    }
+
+    #[test]
+    fn reject_non_json_payload_without_a_format() {
+        let err = PmpMetadataHeader {
+            encoding: MetadataEncoding::Utf8,
+            compression: MetadataCompression::None,
+            format: MetadataFormat::None,
+            data_source: MetadataDataSource::Direct,
+        }
+        .decode_direct(b"name: example")
+        .unwrap_err();
+
+        assert_eq!(err.kind, PmpHistoryWarningKind::InvalidTransaction);
+        assert!(err.detail.contains("not valid JSON"), "{}", err.detail);
+    }
+
+    #[test]
+    fn reject_yaml_and_toml_formats() {
+        for format in [MetadataFormat::Yaml, MetadataFormat::Toml] {
+            let err = PmpMetadataHeader {
+                encoding: MetadataEncoding::Utf8,
+                compression: MetadataCompression::None,
+                format,
+                data_source: MetadataDataSource::Direct,
+            }
+            .decode_direct(br#"{"name":"example"}"#)
+            .unwrap_err();
+
+            assert_eq!(
+                err.detail,
+                format!("unsupported PMP metadata format {format:?}")
+            );
+        }
     }
 
     #[test]
