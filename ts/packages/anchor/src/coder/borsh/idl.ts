@@ -388,7 +388,8 @@ export class IdlCoder {
   }
 
   /**
-   * Get the type of the size in bytes. Returns `1` for variable length types.
+   * Get the type of the size in bytes. Variable length types return their
+   * minimum size, i.e. `4` for the Borsh length prefix of an empty value.
    */
   public static typeSize(
     ty: IdlType,
@@ -435,10 +436,11 @@ export class IdlCoder {
         return 32;
       case "i256":
         return 32;
+      // Variable length: the minimum is the 4-byte Borsh length prefix.
       case "bytes":
-        return 1;
+        return 4;
       case "string":
-        return 1;
+        return 4;
       case "pubkey":
         return 32;
       default:
@@ -471,7 +473,8 @@ export class IdlCoder {
             genericArgs,
             definedTypeStack
           );
-          return 1;
+          // Variable length: the minimum is the 4-byte Borsh length prefix.
+          return 4;
         }
         if ("array" in ty) {
           let [type, len] = ty.array;
