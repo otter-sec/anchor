@@ -67,3 +67,80 @@ fn load_mut_blocks_mutable_borrow_during_validate() {
     assert_eq!(err, ProgramError::AccountBorrowFailed);
     assert_released_and_untouched(&buf);
 }
+
+thread_local! {
+    static VALIDATING_VIEW: std::cell::Cell<Option<AccountView>> = const { std::cell::Cell::new(None) };
+    static VALIDATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[repr(transparent)]
+#[derive(Clone, Copy, bytemuck::NoUninit)]
+struct ObservedHeader(u8);
+
+// SAFETY: ObservedHeader has u8's layout and only accepts bytes 0 and 1.
+unsafe impl bytemuck::CheckedBitPattern for ObservedHeader {
+    type Bits = u8;
+
+    fn is_valid_bit_pattern(bits: &u8) -> bool {
+        VALIDATIONS.with(|count| count.set(count.get() + 1));
+        VALIDATING_VIEW.with(|slot| {
+            let view = slot.get().unwrap();
+            assert_eq!(
+                view.check_borrow_mut(),
+                Err(ProgramError::AccountBorrowFailed)
+            );
+        });
+        *bits <= 1
+    }
+}
+
+impl SlabSchema for ObservedHeader {
+    const DATA_OFFSET: usize = 0;
+    const MIN_DATA_LEN: usize = 1;
+
+    fn validate(_: AccountView, _: &[u8]) -> Result<(), ProgramError> {
+        Ok(())
+    }
+}
+
+#[test]
+fn bit_validation_holds_the_borrow_and_releases_it_on_error() {
+    let buf = setup_account();
+    let view = unsafe { buf.view() };
+    VALIDATING_VIEW.with(|slot| slot.set(Some(view)));
+    for load in [
+        Account::<ObservedHeader>::load,
+        Account::<ObservedHeader>::load_mut,
+    ] {
+        buf.write_data(&[1]);
+        drop(load(view).unwrap());
+        buf.write_data(&[2]);
+        assert_eq!(load(view).err(), Some(ProgramError::InvalidAccountData));
+        assert!(view.check_borrow_mut().is_ok());
+    }
+    VALIDATING_VIEW.with(|slot| slot.set(None));
+}
+
+#[test]
+fn header_validation_is_cached_until_a_writable_cpi() {
+    let buf = setup_account();
+    let view = unsafe { buf.view() };
+    VALIDATING_VIEW.with(|slot| slot.set(Some(view)));
+    VALIDATIONS.with(|count| {
+        count.set(0);
+        let mut header = Account::<ObservedHeader>::load_mut(view).unwrap();
+        assert_eq!(header.0, 0);
+        header.0 = 1;
+        let _ = header.cpi_handle();
+        assert_eq!(header.0, 1);
+        assert_eq!(count.get(), 1);
+
+        let _ = header.cpi_handle_mut();
+        buf.write_data(&[0]);
+        assert_eq!(header.0, 0);
+        header.0 = 1;
+        assert_eq!(header.0, 1);
+        assert_eq!(count.get(), 2);
+    });
+    VALIDATING_VIEW.with(|slot| slot.set(None));
+}

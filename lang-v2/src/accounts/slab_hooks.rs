@@ -3,7 +3,7 @@
 //! - [`SlabSchema`] — layout + validation (offset, owner, disc, size).
 //!   Blanket impl for `Owner + Discriminator`; SPL types override.
 //! - [`SlabInit`] — bytes-level init (create + disc write). Blanket impl
-//!   for `Owner + Discriminator`; SPL types override with CPI.
+//!   for `Owner + Discriminator + Zeroable`; SPL types override with CPI.
 
 use {
     crate::{require, require_eq, Discriminator, Owner},
@@ -53,7 +53,7 @@ impl<T: Owner + Discriminator> SlabSchema for T {
 }
 
 /// Bytes-writing hook Slab invokes during `init`. The default blanket
-/// (`T: Owner + Discriminator`) does `create_account` + write disc; SPL
+/// (`T: Owner + Discriminator + Zeroable`) creates zeroed data and writes the discriminator; SPL
 /// `Mint` / `TokenAccount` override with their own token-program CPIs.
 ///
 /// Not needed for self-contained wrappers — those impl
@@ -71,7 +71,7 @@ pub trait SlabInit {
     ) -> Result<(), ProgramError>;
 }
 
-impl<T: Owner + Discriminator> SlabInit for T {
+impl<T: Owner + Discriminator + bytemuck::Zeroable> SlabInit for T {
     type Params<'a> = ();
 
     #[inline(always)]
