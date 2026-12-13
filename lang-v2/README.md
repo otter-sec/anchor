@@ -128,7 +128,7 @@ None of these carry an `'info` lifetime — pinocchio's account model is static-
 
 | Type | Usage |
 |---|---|
-| `Account<T>` | **Default for your program's data.** Zero-copy, requires `T: Pod` (enforced by `#[account]`). Layout: `[8-byte disc][repr(C) T]`. |
+| `Account<T>` | **Default for your program's data.** Zero-copy with layout `[8-byte disc][repr(C) T]`. Use `#[account]` for `Pod` headers or `#[account(checked)]` for headers with `CheckedBitPattern + NoUninit` fields. |
 | `BorshAccount<T>` | Data with `Vec` / `String` / enums. Deserializes on load, serializes on exit. |
 | `Slab<H, Item>` | Header + dynamic item tail. Zero-copy ledger / event-log accounts. `Account<T>` is `Slab<T, HeaderOnly>` under the hood. |
 | `Option<Account<T>>` | Optional account slot. Client sends program-ID as sentinel when absent; bumps become `Option<u8>`. |
@@ -139,6 +139,10 @@ None of these carry an `'info` lifetime — pinocchio's account model is static-
 | `UncheckedAccount` | Escape hatch. No validation. No generic `close` support. (v1 compat) |
 | `Sysvar<T>` | `Sysvar<Clock>`, `Sysvar<Rent>`. Prefer `Clock::get()` / `Rent::get()` syscalls where possible. (v1 compat) |
 | `Sysvar<SysvarInstructions>` | Instruction introspection. No syscall exists for this sysvar, so the account must be passed in the transaction; the wrapper reads its data and derefs to pinocchio's `Instructions`. |
+
+For example, a `#[repr(u8)]` enum deriving `Clone, Copy, CheckedBitPattern, NoUninit` can be stored directly in a checked header or slab tail. For default account initialization, give the enum a zero variant and derive `Zeroable` on both the enum and the header. Existing accounts can load any valid stored header. The IDL describes checked fields by their wire storage. Scalar representations retain their numeric width, and composite representations use fixed-size byte arrays.
+
+On a `Slab<H, T>`, `try_get` validates one item and `as_checked_slice` validates the whole live tail. Use `set` to replace an existing slot or `try_push` to append. Both write the supplied value directly. `try_pop` and `try_swap_remove` validate the value they return before changing the tail.
 
 **Aliased accounts.** A transaction can pass one account in more than one slot, and every slot shares that account's runtime borrow state. Wrappers with typed data (`Account<T>`, `BorshAccount<T>`, `Slab<H, T>`, `Sysvar<SysvarInstructions>`) hold a borrow while they are alive: a mutable load needs no other borrow, and a read-only load needs no mutable borrow. A conflicting alias fails with `AccountBorrowFailed`. `Signer`, `SystemAccount`, `UncheckedAccount`, and `Program<T>` expose no typed data and hold no borrow, so one wallet can be both payer and authority. Raw data borrows and CPI handles through those wrappers still fail while a typed wrapper holds a conflicting borrow.
 
