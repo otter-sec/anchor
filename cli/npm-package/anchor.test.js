@@ -28,7 +28,7 @@ os.platform = () => "darwin";
   return { dir, preloadPath, wrapperPath };
 }
 
-function writeFakeAnchor(filePath, { version = PACKAGE_VERSION, runOutput, runExit = 0 } = {}) {
+function writeFakeAnchor(filePath, { version = PACKAGE_VERSION, versionExit = 0, runOutput, runExit = 0 } = {}) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(
     filePath,
@@ -36,7 +36,7 @@ function writeFakeAnchor(filePath, { version = PACKAGE_VERSION, runOutput, runEx
       "#!/bin/sh",
       'if [ "$1" = "--version" ]; then',
       `  printf '%s\\n' ${JSON.stringify(version)}`,
-      "  exit 0",
+      `  exit ${versionExit}`,
       "fi",
       runOutput ? `printf '%s\\n' ${JSON.stringify(runOutput)}` : ":",
       `exit ${runExit}`,
@@ -79,6 +79,21 @@ test("exits non-zero if global anchor fallback has the wrong version", () => {
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Trying globally installed anchor/);
   assert.match(result.stderr, /Globally installed anchor version is not correct/);
+});
+
+test("rejects a failing version probe even when its output matches", () => {
+  const npmPackage = makePackage();
+  const globalBin = fs.mkdtempSync(path.join(os.tmpdir(), "anchor-global-"));
+  writeFakeAnchor(path.join(globalBin, "anchor"), {
+    versionExit: 42,
+    runOutput: "anchor should not run",
+  });
+
+  const result = runWrapper(npmPackage, { pathValue: globalBin });
+
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /version probe exited with status 42/);
+  assert.equal(result.stdout, "");
 });
 
 test("runs matching global anchor fallback", () => {

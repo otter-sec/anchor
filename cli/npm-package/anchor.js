@@ -10,11 +10,17 @@ const PACKAGE_ANCHOR_PATH = path.join(__dirname, "anchor");
 
 function getBinaryVersion(location) {
   const result = spawnSync(location, ["--version"]);
-  const error =
-    (result.error && result.error.toString()) ||
-    (result.stderr.length > 0 && result.stderr.toString().trim()) ||
-    null;
-  return [error, result.stdout && result.stdout.toString().trim()];
+  if (result.error) {
+    return [result.error.toString(), null];
+  }
+  const stderr = result.stderr.toString().trim();
+  if (result.status !== 0) {
+    const reason = result.signal
+      ? `version probe ended with ${result.signal}`
+      : `version probe exited with status ${result.status}`;
+    return [stderr || reason, null];
+  }
+  return [stderr || null, result.stdout.toString().trim()];
 }
 
 function runAnchor(location) {
