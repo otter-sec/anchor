@@ -1,5 +1,6 @@
 import * as assert from "assert";
 import BN from "bn.js";
+import { PublicKey } from "@solana/web3.js";
 import { BorshCoder, Idl } from "../src";
 
 describe("coder.accounts", () => {
@@ -422,8 +423,73 @@ describe("coder.accounts", () => {
       JSON.stringify(coder.accounts.decode("GenericAccount", encoded)),
       JSON.stringify(account)
     );
-    // 8 + 2 + 12 + 12, 1 for the vec, and the largest variant, Unnamed
-    // (1 + 2 + 8). `size` counts a variable-length type as 1.
-    assert.strictEqual(coder.accounts.size("GenericAccount"), 46);
+    // 8 + 2 + 12 + 12, 4 for the vec length prefix, and the largest
+    // variant, Unnamed (1 + 2 + 8). `size` counts a variable-length type
+    // as its 4-byte Borsh length prefix.
+    assert.strictEqual(coder.accounts.size("GenericAccount"), 49);
+  });
+
+  test("Counts the Borsh length prefix of variable-length fields in `size`", async () => {
+    const idl: Idl = {
+      address: "Test111111111111111111111111111111111111111",
+      metadata: {
+        name: "variable_length",
+        version: "0.0.0",
+        spec: "0.1.0",
+      },
+      instructions: [
+        {
+          name: "initialize",
+          discriminator: [],
+          accounts: [],
+          args: [],
+        },
+      ],
+      accounts: [
+        {
+          name: "VariableLengthAccount",
+          discriminator: [0, 1, 2, 3, 4, 5, 6, 7],
+        },
+      ],
+      types: [
+        {
+          name: "VariableLengthAccount",
+          type: {
+            kind: "struct",
+            fields: [
+              { name: "owner", type: "pubkey" },
+              { name: "name", type: "string" },
+              { name: "blob", type: "bytes" },
+              { name: "amounts", type: { vec: "u64" } },
+            ],
+          },
+        },
+      ],
+    };
+    const coder = new BorshCoder(idl);
+
+    // 8 for the discriminator, 32 for the pubkey, and 4 each for the
+    // length prefixes of the string, the bytes and the vec.
+    const size = coder.accounts.size("VariableLengthAccount");
+    assert.strictEqual(size, 52);
+
+    const empty = await coder.accounts.encode("VariableLengthAccount", {
+      owner: PublicKey.default,
+      name: "",
+      blob: Buffer.alloc(0),
+      amounts: [],
+    });
+    assert.strictEqual(empty.length, size);
+
+    // A non-empty value is longer, so `size` is a minimum and not an
+    // upper bound.
+    const filled = await coder.accounts.encode("VariableLengthAccount", {
+      owner: PublicKey.default,
+      name: "anchor",
+      blob: Buffer.from([1, 2, 3]),
+      amounts: [new BN(1)],
+    });
+    assert.strictEqual(filled.length, size + 6 + 3 + 8);
+    assert.ok(filled.length > size);
   });
 });
