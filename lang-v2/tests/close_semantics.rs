@@ -47,11 +47,9 @@
 
 use {
     anchor_lang::{
-        accounts::Slab,
-        prelude::BorshAccount,
-        testing::AccountBuffer,
-        AccountClose, AccountRealloc, AnchorAccount, AnchorDeserialize, AnchorSerialize,
-        Discriminator, ErrorCode, Owner,
+        accounts::Slab, prelude::BorshAccount, testing::AccountBuffer, AccountClose,
+        AccountRealloc, AnchorAccount, AnchorDeserialize, AnchorSerialize, Discriminator,
+        ErrorCode, Owner,
     },
     bytemuck::{Pod, Zeroable},
     pinocchio::{account::RuntimeAccount, address::Address},

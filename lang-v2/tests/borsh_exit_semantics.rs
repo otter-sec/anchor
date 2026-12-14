@@ -18,9 +18,8 @@
 
 use {
     anchor_lang::{
-        prelude::BorshAccount,
-        testing::AccountBuffer,
-        AnchorAccount, AnchorDeserialize, AnchorSerialize, Discriminator, Owner,
+        prelude::BorshAccount, testing::AccountBuffer, AnchorAccount, AnchorDeserialize,
+        AnchorSerialize, Discriminator, Owner,
     },
     pinocchio::{account::RuntimeAccount, address::Address},
     solana_program_error::ProgramError,

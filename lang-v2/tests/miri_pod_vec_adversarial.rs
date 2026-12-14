@@ -109,8 +109,8 @@ fn len_greater_than_max_bytemuck_path() {
     }));
     assert!(
         result.is_err(),
-        "as_slice() with corrupted len > MAX should panic — \
-         if it silently returns a short slice, the PodVec API is unsound"
+        "as_slice() with corrupted len > MAX should panic — if it silently returns a short slice, \
+         the PodVec API is unsound"
     );
 }
 

@@ -637,8 +637,10 @@ mod legacy {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::types::{IdlDefinedFields, IdlType, IdlTypeDefGeneric, IdlTypeDefTy};
+    use {
+        super::*,
+        crate::types::{IdlDefinedFields, IdlType, IdlTypeDefGeneric, IdlTypeDefTy},
+    };
 
     #[test]
     fn legacy_type_definition_generics_are_preserved() {

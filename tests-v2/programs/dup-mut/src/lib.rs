@@ -55,8 +55,16 @@ pub mod dup_mut {
     }
 
     pub fn read_two(ctx: &mut Context<ReadTwo>, expected: u64) -> Result<()> {
-        require_eq!(ctx.accounts.data_a.value, expected, ProgramError::InvalidAccountData);
-        require_eq!(ctx.accounts.data_b.value, expected, ProgramError::InvalidAccountData);
+        require_eq!(
+            ctx.accounts.data_a.value,
+            expected,
+            ProgramError::InvalidAccountData
+        );
+        require_eq!(
+            ctx.accounts.data_b.value,
+            expected,
+            ProgramError::InvalidAccountData
+        );
         Ok(())
     }
 
@@ -109,7 +117,10 @@ pub mod dup_mut {
         Ok(())
     }
 
-    pub fn transfer_to_recipient(ctx: &mut Context<TransferToRecipient>, lamports: u64) -> Result<()> {
+    pub fn transfer_to_recipient(
+        ctx: &mut Context<TransferToRecipient>,
+        lamports: u64,
+    ) -> Result<()> {
         let cpi_accounts = system_program::Transfer {
             from: ctx.accounts.payer.cpi_handle_mut(),
             to: ctx.accounts.recipient.cpi_handle_mut(),

@@ -43,8 +43,8 @@ pub fn expand(item: TokenStream) -> TokenStream {
             return syn::Error::new(
                 span,
                 "#[derive(InitSpace)] does not support `#[wincode(with = ...)]` because custom \
-                 wincode codecs can change the serialized layout; remove the override or \
-                 compute the account size manually",
+                 wincode codecs can change the serialized layout; remove the override or compute \
+                 the account size manually",
             )
             .to_compile_error()
             .into();
@@ -125,9 +125,9 @@ fn field_len_tokens(field: Field, generic_type_params: &[Ident]) -> TokenStream2
         Ok(Some((crate::UnsupportedWincodeAttrKind::Skip, span))) => {
             return syn::Error::new(
                 span,
-                "#[derive(InitSpace)] does not support `#[wincode(skip)]` fields because \
-                 wincode field overrides change the serialized layout; remove the override or \
-                 compute the account size manually",
+                "#[derive(InitSpace)] does not support `#[wincode(skip)]` fields because wincode \
+                 field overrides change the serialized layout; remove the override or compute the \
+                 account size manually",
             )
             .to_compile_error();
         }

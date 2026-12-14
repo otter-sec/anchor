@@ -194,10 +194,8 @@ fn le_codec_reacquire_refreshes_from_buffer() {
 }
 
 #[test]
-#[should_panic(
-    expected = "SerializedAccount mutated through a read-only load. Add #[account(mut)] to your \
-                accounts struct."
-)]
+#[should_panic(expected = "SerializedAccount mutated through a read-only load. Add \
+                           #[account(mut)] to your accounts struct.")]
 fn le_codec_reacquire_mut_panics_when_loaded_read_only() {
     let mut buf = AccountBuffer::<256>::new();
     setup_stats_buf(&mut buf, 1, 0);

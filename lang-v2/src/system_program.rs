@@ -3,14 +3,13 @@
 //! Mirrors the v1 `anchor_lang::system_program` CPI utility surface while
 //! using v2 [`CpiContext`] and CPI handle accounts.
 
+pub use crate::programs::System;
 use {
     crate::{require, CpiContext, CpiHandle, CpiHandleMut, Id, ToCpiAccounts, Vec},
     pinocchio::address::MAX_SEED_LEN,
     solana_address::Address,
     solana_program_error::{ProgramError, ProgramResult},
 };
-
-pub use crate::programs::System;
 
 pub const ID: Address = crate::address!("11111111111111111111111111111111");
 

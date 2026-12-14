@@ -34,6 +34,9 @@ fn duplicate_module_accounts_keep_legacy_discriminators_and_are_rejected_by_idl_
         let result = std::panic::catch_unwind(|| {
             anchor_lang::idl_build::validate_account_discriminator_entries(&[left, right]);
         });
-        assert!(result.is_err(), "duplicate account discriminators must be rejected");
+        assert!(
+            result.is_err(),
+            "duplicate account discriminators must be rejected"
+        );
     }
 }

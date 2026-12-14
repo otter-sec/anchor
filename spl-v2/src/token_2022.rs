@@ -2,25 +2,23 @@
 
 extern crate alloc;
 
+pub use {
+    crate::token_shared::{
+        approve, approve_checked, burn, burn_checked, close_account, freeze_account,
+        initialize_account, initialize_account3, initialize_mint, initialize_mint2, mint_to,
+        mint_to_checked, revoke, set_authority, sync_native, thaw_account, transfer,
+        transfer_checked, Approve, ApproveChecked, Burn, BurnChecked, CloseAccount, FreezeAccount,
+        InitializeAccount, InitializeAccount3, InitializeMint, InitializeMint2, MintTo,
+        MintToChecked, Revoke, SetAuthority, SyncNative, ThawAccount, Transfer, TransferChecked,
+    },
+    anchor_lang::programs::Token2022,
+    spl_token_2022_interface::{self as spl_token_2022, extension::ExtensionType, native_mint, ID},
+};
 use {
     alloc::string::String,
     anchor_lang::{require_eq, CpiContext, CpiHandle, CpiHandleMut, ToCpiAccounts, Vec},
     pinocchio::address::Address,
     solana_program_error::ProgramError,
-};
-
-pub use anchor_lang::programs::Token2022;
-pub use spl_token_2022_interface::{
-    self as spl_token_2022, extension::ExtensionType, native_mint, ID,
-};
-
-pub use crate::token_shared::{
-    approve, approve_checked, burn, burn_checked, close_account, freeze_account,
-    initialize_account, initialize_account3, initialize_mint, initialize_mint2, mint_to,
-    mint_to_checked, revoke, set_authority, sync_native, thaw_account, transfer, transfer_checked,
-    Approve, ApproveChecked, Burn, BurnChecked, CloseAccount, FreezeAccount, InitializeAccount,
-    InitializeAccount3, InitializeMint, InitializeMint2, MintTo, MintToChecked, Revoke,
-    SetAuthority, SyncNative, ThawAccount, Transfer, TransferChecked,
 };
 
 #[derive(ToCpiAccounts)]

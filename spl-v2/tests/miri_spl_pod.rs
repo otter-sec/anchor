@@ -8,8 +8,10 @@
 //!
 //! Run: `MIRIFLAGS="-Zmiri-tree-borrows" cargo +nightly miri test -p anchor-spl --test miri_spl_pod`
 
-use anchor_spl::{Mint, TokenAccount};
-use solana_program_pack::Pack;
+use {
+    anchor_spl::{Mint, TokenAccount},
+    solana_program_pack::Pack,
+};
 
 // --- Size cross-check against canonical `spl-token-interface` packed sizes.
 //

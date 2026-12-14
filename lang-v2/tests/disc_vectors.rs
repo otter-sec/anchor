@@ -13,9 +13,11 @@
 //! end-to-end programs under `tests/` that use `#[account]` and boot
 //! against litesvm.
 
-use anchor_lang::Discriminator;
-use bytemuck::{Pod, Zeroable};
-use sha2::{Digest, Sha256};
+use {
+    anchor_lang::Discriminator,
+    bytemuck::{Pod, Zeroable},
+    sha2::{Digest, Sha256},
+};
 
 fn expected_account_disc(name: &str) -> [u8; 8] {
     let h = Sha256::digest(format!("account:{name}").as_bytes());

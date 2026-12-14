@@ -1755,7 +1755,10 @@ mod tests {
 
         // A user type named `PodU8` is still a defined type
         let ty: Type = syn::parse_quote!(crate::models::PodU8);
-        assert_eq!(rust_type_to_idl_value(&ty), json!({ "defined": { "name": "PodU8" } }));
+        assert_eq!(
+            rust_type_to_idl_value(&ty),
+            json!({ "defined": { "name": "PodU8" } })
+        );
     }
 
     #[test]

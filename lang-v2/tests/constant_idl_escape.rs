@@ -92,8 +92,8 @@ pub const WEIRD: Weird = Weird;
     assert_eq!(
         fragment.lines().count(),
         1,
-        "#[constant] IDL JSON must stay on one line so the builder's marker stream stays intact.\n\
-         A raw Debug newline currently splits the fragment:\n{fragment}"
+        "#[constant] IDL JSON must stay on one line so the builder's marker stream stays \
+         intact.\nA raw Debug newline currently splits the fragment:\n{fragment}"
     );
     assert!(
         fragment.contains(r#""value":"a\nb""#),

@@ -376,10 +376,7 @@ pub mod spl_test {
 
     /// Burn through TokenCpiExt using a PDA token-account owner.
     #[discrim = 97]
-    pub fn do_burn_pda_authority(
-        ctx: &mut Context<DoBurnPdaAuthority>,
-        amount: u64,
-    ) -> Result<()> {
+    pub fn do_burn_pda_authority(ctx: &mut Context<DoBurnPdaAuthority>, amount: u64) -> Result<()> {
         let bump = [ctx.bumps.authority];
         let authority_seeds = [TOKEN_CPI_EXT_AUTHORITY_SEED, &bump];
         let signer_seeds = &[&authority_seeds[..]];
@@ -414,7 +411,9 @@ pub mod spl_test {
 
     /// Thaw through TokenCpiExt using a PDA freeze authority.
     #[discrim = 99]
-    pub fn do_thaw_account_pda_authority(ctx: &mut Context<DoThawAccountPdaAuthority>) -> Result<()> {
+    pub fn do_thaw_account_pda_authority(
+        ctx: &mut Context<DoThawAccountPdaAuthority>,
+    ) -> Result<()> {
         let bump = [ctx.bumps.authority];
         let authority_seeds = [TOKEN_CPI_EXT_AUTHORITY_SEED, &bump];
         let signer_seeds = &[&authority_seeds[..]];

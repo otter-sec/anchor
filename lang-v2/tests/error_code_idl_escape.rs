@@ -87,8 +87,8 @@ pub enum WeirdError {
     assert_eq!(
         fragment.lines().count(),
         1,
-        "#[error_code] IDL JSON must stay on one line so the builder's marker stream stays intact.\n\
-         A raw #[msg] newline currently splits the fragment:\n{fragment}"
+        "#[error_code] IDL JSON must stay on one line so the builder's marker stream stays \
+         intact.\nA raw #[msg] newline currently splits the fragment:\n{fragment}"
     );
     assert!(
         fragment.contains(r#""msg":"a\nb""#),

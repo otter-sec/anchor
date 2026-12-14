@@ -1,6 +1,6 @@
 use {
-    anchor_lang_idl_spec::{IdlInstructionAccount, IdlInstructionAccountItem, IdlSeed},
     anchor_lang::{programs::AssociatedToken, Id},
+    anchor_lang_idl_spec::{IdlInstructionAccount, IdlInstructionAccountItem, IdlSeed},
     declare_program_surface::surface,
 };
 
@@ -37,7 +37,10 @@ fn marker_id_program_seed_emits_marker_address_bytes() {
 fn const_seed_expression_emits_const_seed_bytes() {
     let items = parse_accounts(&seeds::CheckConstSeeds::__idl_accounts());
     let account = single_account(&items, 1);
-    let pda = account.pda.as_ref().expect("const seed account should include pda");
+    let pda = account
+        .pda
+        .as_ref()
+        .expect("const seed account should include pda");
 
     assert_eq!(pda.seeds.len(), 1);
     match &pda.seeds[0] {
@@ -50,7 +53,10 @@ fn const_seed_expression_emits_const_seed_bytes() {
 fn fn_seed_expression_emits_const_seed_bytes() {
     let items = parse_accounts(&seeds::CheckFnSeeds::__idl_accounts());
     let account = single_account(&items, 1);
-    let pda = account.pda.as_ref().expect("function seed account should include pda");
+    let pda = account
+        .pda
+        .as_ref()
+        .expect("function seed account should include pda");
 
     assert_eq!(pda.seeds.len(), 1);
     match &pda.seeds[0] {
@@ -73,7 +79,10 @@ fn explicit_bump_omits_pda_metadata() {
 fn mixed_supported_seeds_preserve_const_and_account_metadata() {
     let items = parse_accounts(&seeds::CheckMixed::__idl_accounts());
     let account = single_account(&items, 1);
-    let pda = account.pda.as_ref().expect("mixed seed account should include pda");
+    let pda = account
+        .pda
+        .as_ref()
+        .expect("mixed seed account should include pda");
 
     assert_eq!(pda.seeds.len(), 2);
     match &pda.seeds[0] {
@@ -103,11 +112,15 @@ fn nested_accounts_register_transitive_idl_deps() {
     accounts_test::NestedIdlDepsOuter::__idl_register_deps(&mut accounts, &mut types);
 
     assert!(
-        accounts.iter().any(|entry| entry.contains("\"name\":\"NestedVault\"")),
+        accounts
+            .iter()
+            .any(|entry| entry.contains("\"name\":\"NestedVault\"")),
         "nested account data should register its account entry: {accounts:?}"
     );
     assert!(
-        types.iter().any(|entry| entry.contains("\"name\":\"NestedVault\"")),
+        types
+            .iter()
+            .any(|entry| entry.contains("\"name\":\"NestedVault\"")),
         "nested account data should register its type entry: {types:?}"
     );
 }
@@ -128,7 +141,10 @@ fn nested_accounts_without_data_do_not_invent_idl_deps() {
     let mut types = anchor_lang::Vec::new();
     accounts_test::NestedNoDepsOuter::__idl_register_deps(&mut accounts, &mut types);
 
-    assert!(accounts.is_empty(), "expected no account deps, got {accounts:?}");
+    assert!(
+        accounts.is_empty(),
+        "expected no account deps, got {accounts:?}"
+    );
     assert!(types.is_empty(), "expected no type deps, got {types:?}");
 }
 

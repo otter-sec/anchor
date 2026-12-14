@@ -14,11 +14,11 @@
 //!
 //! Run: `MIRIFLAGS="-Zmiri-tree-borrows" cargo +nightly miri test -p anchor-lang --test miri_slab_construction`
 
-use anchor_lang::testing::AccountBuffer;
-
-use anchor_lang::{accounts::Account, AnchorAccount, Discriminator, Owner};
-use bytemuck::{Pod, Zeroable};
-use pinocchio::address::Address;
+use {
+    anchor_lang::{accounts::Account, testing::AccountBuffer, AnchorAccount, Discriminator, Owner},
+    bytemuck::{Pod, Zeroable},
+    pinocchio::address::Address,
+};
 
 // Fixture: a minimal `#[account]`-compatible header. We write the
 // trait impls by hand rather than going through the derive because

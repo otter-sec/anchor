@@ -378,11 +378,11 @@ where
     const __IDL_NAME: Option<&'static str> = Some("PodVec");
     const __IDL_GENERICS: usize = 2;
     const __IDL_TYPE_DEF: Option<&'static str> = Some(
-        "{\"name\":\"PodVec\",\"generics\":[{\"kind\":\"type\",\"name\":\"T\"},\
-         {\"kind\":\"const\",\"name\":\"MAX\",\"type\":\"usize\"}],\
-         \"serialization\":\"bytemuckunsafe\",\"repr\":{\"kind\":\"c\"},\
-         \"type\":{\"kind\":\"struct\",\"fields\":[{\"name\":\"len\",\"type\":{\"defined\":{\"name\":\"PodU16\"}}},\
-         {\"name\":\"data\",\"type\":{\"array\":[{\"generic\":\"T\"},{\"generic\":\"MAX\"}]}}]}}",
+        "{\"name\":\"PodVec\",\"generics\":[{\"kind\":\"type\",\"name\":\"T\"},{\"kind\":\"const\"\
+         ,\"name\":\"MAX\",\"type\":\"usize\"}],\"serialization\":\"bytemuckunsafe\",\"repr\":{\"\
+         kind\":\"c\"},\"type\":{\"kind\":\"struct\",\"fields\":[{\"name\":\"len\",\"type\":{\"\
+         defined\":{\"name\":\"PodU16\"}}},{\"name\":\"data\",\"type\":{\"array\":[{\"generic\":\"\
+         T\"},{\"generic\":\"MAX\"}]}}]}}",
     );
 
     fn __register_idl_deps(

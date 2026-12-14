@@ -1,9 +1,20 @@
 DICTIONARY_FILE ?= .cspell-anchor-dictionary.txt
+RUSTFMT_TOOLCHAIN := nightly-2026-11-30
 
 .PHONY: build-cli
 build-cli:
 	cargo build -p anchor-cli --release
 	cp target/release/anchor cli/npm-package/anchor
+
+.PHONY: fmt fmt-check fmt-toolchain
+fmt-toolchain:
+	rustup toolchain install $(RUSTFMT_TOOLCHAIN) --profile minimal --component rustfmt --no-self-update
+
+fmt: fmt-toolchain
+	cargo +$(RUSTFMT_TOOLCHAIN) fmt --all
+
+fmt-check: fmt-toolchain
+	cargo +$(RUSTFMT_TOOLCHAIN) fmt --all --check
 
 # Unified coverage for the v2 stack.
 #

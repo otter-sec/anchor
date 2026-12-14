@@ -396,7 +396,10 @@ fn system_transfer_to_distinct_recipient() {
     let (mut svm, payer) = setup();
     let recipient = Pubkey::new_unique();
 
-    let data = dup_mut::instruction::TransferToRecipient { lamports: 1_000_000 }.data();
+    let data = dup_mut::instruction::TransferToRecipient {
+        lamports: 1_000_000,
+    }
+    .data();
     let metas = vec![
         AccountMeta::new(payer.pubkey(), true),
         AccountMeta::new(recipient, false),

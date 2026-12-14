@@ -682,9 +682,7 @@ fn account_load_mut_rejects_non_writable() {
 }
 
 #[test]
-#[should_panic(
-    expected = "Tried to mutate `Slab<H, T>` through a read-only load"
-)]
+#[should_panic(expected = "Tried to mutate `Slab<H, T>` through a read-only load")]
 fn account_deref_mut_panics_when_loaded_read_only() {
     let mut buf = AccountBuffer::<128>::new();
     setup_pod_counter_buf(&mut buf, PROGRAM_ID, false, 17);

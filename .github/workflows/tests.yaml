@@ -16,6 +16,13 @@ env:
   SBF_TOOLS_VERSION: "v1.58"
 
 jobs:
+  rustfmt:
+    name: Rust formatting
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make fmt-check
+
   test-v2:
     name: v2 Tests
     runs-on: ubuntu-latest
