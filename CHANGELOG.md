@@ -16,6 +16,8 @@ The minor version will be incremented upon a breaking change and the patch versi
 
 ### Fixes
 
+- `Slab` no longer reports spurious alignment errors for `u128` and `i128` on non-Solana targets ([#5416](https://github.com/otter-sec/anchor/pull/5416)).
+
 ### Breaking
 
 - Anchor v2 removes `AccountLoader` and moves `AccountCursor` to the hidden macro support namespace.
