@@ -52,12 +52,12 @@ mod role {
 
     pub struct SetAuthorityConstraint;
 
-    impl AccountConstraint<BorshAccount<Vault>> for SetAuthorityConstraint {
-        type Value = pinocchio::account::AccountView;
-
+    impl AccountConstraint<BorshAccount<Vault>, &pinocchio::account::AccountView>
+        for SetAuthorityConstraint
+    {
         fn update(
             account: &mut BorshAccount<Vault>,
-            new_authority: &Self::Value,
+            new_authority: &pinocchio::account::AccountView,
         ) -> Result<(), ProgramError> {
             account.current_authority = *new_authority.address();
             Ok(())
@@ -70,16 +70,14 @@ mod counter_ns {
 
     pub struct IncrementConstraint;
 
-    impl AccountConstraint<BorshAccount<StepCounter>> for IncrementConstraint {
-        type Value = u64;
-
+    impl AccountConstraint<BorshAccount<StepCounter>, u64> for IncrementConstraint {
         fn update(
             account: &mut BorshAccount<StepCounter>,
-            amount: &Self::Value,
+            amount: u64,
         ) -> Result<(), ProgramError> {
             account.value = account
                 .value
-                .checked_add(*amount)
+                .checked_add(amount)
                 .ok_or(ProgramError::ArithmeticOverflow)?;
             Ok(())
         }

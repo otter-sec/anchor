@@ -71,6 +71,18 @@ macro_rules! view_wrapper_traits {
                 &self.view
             }
         }
+        impl crate::traits::GetOptionalAddress for $Type {
+            #[inline(always)]
+            fn get_optional_address(&self) -> Option<&'_ pinocchio::address::Address> {
+                Some(self.view.address())
+            }
+        }
+        impl crate::traits::GetAddress for $Type {
+            #[inline(always)]
+            fn get_address(&self) -> &'_ pinocchio::address::Address {
+                self.view.address()
+            }
+        }
         impl crate::LamportsMutable for $Type {}
         impl AsRef<pinocchio::address::Address> for $Type {
             #[inline(always)]

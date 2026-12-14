@@ -1,5 +1,6 @@
 use {
     crate::{require, AnchorAccount, Id},
+    anchor_lang::{GetAddress, GetOptionalAddress},
     core::{marker::PhantomData, ops::Deref},
     pinocchio::{account::AccountView, address::Address},
     solana_program_error::ProgramError,
@@ -47,6 +48,20 @@ impl<T: Id> AnchorAccount for Program<T> {
     #[inline(always)]
     fn account(&self) -> &AccountView {
         &self.view
+    }
+}
+
+impl<T: Id> GetOptionalAddress for Program<T> {
+    #[inline(always)]
+    fn get_optional_address(&self) -> Option<&'_ Address> {
+        Some(self.address())
+    }
+}
+
+impl<T: Id> GetAddress for Program<T> {
+    #[inline(always)]
+    fn get_address(&self) -> &'_ Address {
+        self.address()
     }
 }
 

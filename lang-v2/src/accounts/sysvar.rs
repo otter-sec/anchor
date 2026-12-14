@@ -1,5 +1,6 @@
 use {
-    crate::{require, AnchorAccount},
+    crate::{require, AccountAddress, AnchorAccount},
+    anchor_lang::{GetAddress, GetOptionalAddress},
     core::ops::Deref,
     pinocchio::{
         account::{AccountView, Ref},
@@ -211,6 +212,20 @@ impl<T: SysvarLoad> AnchorAccount for Sysvar<T> {
 
     fn account(&self) -> &AccountView {
         &self.view
+    }
+}
+
+impl<T: SysvarLoad> GetOptionalAddress for Sysvar<T> {
+    #[inline(always)]
+    fn get_optional_address(&self) -> Option<&'_ Address> {
+        Some(self.account_address())
+    }
+}
+
+impl<T: SysvarLoad> GetAddress for Sysvar<T> {
+    #[inline(always)]
+    fn get_address(&self) -> &'_ Address {
+        self.account_address()
     }
 }
 

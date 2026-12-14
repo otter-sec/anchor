@@ -306,7 +306,9 @@ pub trait ToCpiAccounts<'a> {
     fn optional_account_sentinel_flags(&self) -> Result<crate::Vec<bool>, ProgramError>;
 }
 
-pub trait AnchorAccount: Deref<Target = Self::Data> + Sized {
+/// A loaded account wrapper. Custom wrappers implement [`GetAddress`] and
+/// [`GetOptionalAddress`] so constraints can read the underlying account address.
+pub trait AnchorAccount: GetAddress + Deref<Target = Self::Data> + Sized {
     type Data;
 
     /// Whether this account wrapper requires the transaction account meta to
@@ -773,12 +775,14 @@ pub trait ForeignOwnerInit: AccountInitialize {}
 // Extensible constraint system
 // ---------------------------------------------------------------------------
 
-/// Trait implemented by each constraint marker type for every account
-/// type it applies to. Each method defaults to `Ok(())`, so CHECK-only
-/// constraints only need to override `check`, INIT-only constraints
-/// only override `init`, etc.
+/// A namespaced constraint on account type `A`. In `#[account(ns::key = expr)]`,
+/// the derive passes `expr` directly to the hook as `V`. For example, a
+/// numeric constraint can take `u64` by value and a hook that borrows an
+/// account view can take `&AccountView`. Each hook defaults to `Ok(())`.
 ///
 /// # Lifecycle mapping
+///
+/// For a custom constraint, the derive calls the following hooks.
 ///
 /// | `#[account(...)]` spelling                         | Methods called        |
 /// |----------------------------------------------------|-----------------------|
@@ -789,30 +793,32 @@ pub trait ForeignOwnerInit: AccountInitialize {}
 /// | `update(ns::key = v)`                              | `update` (post-validation) |
 /// | Any of the above                                    | `exit` (exit phase)  |
 ///
-/// There is deliberately **no blanket `impl<T: AccountConstraint<A>>
-/// AccountConstraint<Option<A>> for T`**. Constraint calls on
-/// `Option<Field>` are emitted by the derive inline as
-/// `if let Some(ref inner) = self.maybe_x { … inline call … }` — they never
-/// dispatch through a blanket impl.
+/// On a constrained field of type `Option<A>`, the derive calls hooks on
+/// the inner `A` when present and skips them when the field is `None`.
+/// An optional account used as the *value* of a constraint is passed to the
+/// hook. For example, SPL's `mint::authority = authority` check accepts an
+/// `Option<Signer>` field through [`GetOptionalAddress`] and returns
+/// [`ConstraintAccountIsNone`](crate::ErrorCode::ConstraintAccountIsNone)
+/// if the expected authority is absent.
 ///
 /// # Extending with third-party constraints
 ///
-/// Any crate can define new constraint markers and implement
-/// `AccountConstraint<SomeAccount>` for them. The derive routes
-/// `ns::key = v`, `init`/`init_if_needed`-paired constraints, and the
-/// `update(...)` wrapper through the appropriate method.
+/// The derive resolves `my_ns::min_balance` to `my_ns::MinBalanceConstraint`.
+/// This marker compares a system account's balance with a `u64` minimum.
 ///
-/// ```ignore
+/// ```
+/// use anchor_lang::prelude::*;
+/// # declare_id!("11111111111111111111111111111111");
+/// # fn main() {}
+///
 /// pub mod my_ns {
-///     use anchor_lang::AccountConstraint;
-///     use pinocchio::program_error::ProgramError;
+///     use anchor_lang::prelude::*;
 ///
 ///     pub struct MinBalanceConstraint;
 ///
-///     impl AccountConstraint<MyAccount> for MinBalanceConstraint {
-///         type Value = u64;
-///         fn check(account: &MyAccount, min: &u64) -> Result<(), ProgramError> {
-///             if account.account().lamports() < *min {
+///     impl AccountConstraint<SystemAccount, u64> for MinBalanceConstraint {
+///         fn check(account: &SystemAccount, min: u64) -> Result<()> {
+///             if account.account().lamports() < min {
 ///                 return Err(ProgramError::InsufficientFunds);
 ///             }
 ///             Ok(())
@@ -822,55 +828,124 @@ pub trait ForeignOwnerInit: AccountInitialize {}
 ///
 /// #[derive(Accounts)]
 /// pub struct MyInstruction {
-///     #[account(mut, my_ns::min_balance = 1_000_000)]
-///     pub data: MyAccount,
+///     #[account(my_ns::min_balance = 1_000_000)]
+///     pub wallet: SystemAccount,
 /// }
 /// ```
-pub trait AccountConstraint<A> {
-    /// The expected value type for this constraint. This is the type of
-    /// the RHS expression in `#[account(namespace::key = <expr>)]`.
+///
+/// For address comparisons, a bound of `V: GetOptionalAddress` accepts
+/// addresses, account wrappers, and optional accounts, including references
+/// to them. Use `V: GetAddress` when the value must always have an address.
+pub trait AccountConstraint<A, V> {
+    /// Runs after [`AccountInitialize::create_and_initialize`] on `init`
+    /// and on the create branch of `init_if_needed`. The hook can write
+    /// additional state to the new account.
     ///
-    /// Common choices:
-    /// - `Address` for address comparisons (default for most constraints)
-    /// - `AccountView` for constraints that need the full account view
-    /// - `u8` / `u64` for numeric constraints
-    type Value;
-
-    /// Creation hook. Invoked on `init` and on the create branch of
-    /// `init_if_needed` — whenever the account is being freshly
-    /// produced by this instruction — after `AccountInitialize::
-    /// create_and_initialize` has run. Mutable access so the
-    /// constraint can stamp additional state.
+    /// Within one `Accounts` struct, the derive first loads fields without
+    /// `init` or `init_if_needed`, then processes the `init` and `init_if_needed`
+    /// fields in declaration order. For each newly created account, the derive
+    /// runs its custom `init` hooks in the order the constraints appear on that field.
+    ///
+    /// In the constraint expression, a read-only sibling has type `&T` and a
+    /// mutable sibling has type `&mut T`, where `T` is its declared field type.
     #[inline(always)]
-    fn init(_account: &mut A, _value: &Self::Value) -> core::result::Result<(), ProgramError> {
+    #[allow(unused_variables)]
+    fn init(account: &mut A, value: V) -> Result<(), ProgramError> {
         Ok(())
     }
 
-    /// Runtime validation. Invoked on non-init fields and on the
-    /// already-exists branch of `init_if_needed`. Read-only.
+    /// Validates a non-init field or an `init_if_needed` field after
+    /// either creation or reuse.
     #[inline(always)]
-    fn check(_account: &A, _value: &Self::Value) -> core::result::Result<(), ProgramError> {
+    #[allow(unused_variables)]
+    fn check(account: &A, value: V) -> Result<(), ProgramError> {
         Ok(())
     }
 
-    /// Mutating hook. Invoked only when the constraint is written
-    /// inside an `update(...)` wrapper, e.g.
-    /// `#[account(update(my_ns::field = value))]`. Intended for
-    /// constraints that set / rewrite on-chain state rather than
-    /// validating it. Runs after `try_accounts` has finished all
-    /// account validations, but before the instruction handler.
+    /// Applies `#[account(update(my_ns::field = value))]` after account
+    /// validation and access control, before the instruction handler runs.
+    /// For a field of type `Option<A>`, `Some` passes the inner account as
+    /// `&mut A` and `None` skips the hook.
     #[inline(always)]
-    fn update(_account: &mut A, _value: &Self::Value) -> core::result::Result<(), ProgramError> {
+    #[allow(unused_variables)]
+    fn update(account: &mut A, value: V) -> Result<(), ProgramError> {
         Ok(())
     }
 
-    /// Exit hook. Called during `AccountsExit::exit_accounts()` for
-    /// every constraint attached to the field, regardless of how the
-    /// field was introduced. Use for state that must be flushed on a
-    /// successful instruction.
+    /// Runs after the instruction handler succeeds, during account exit.
     #[inline(always)]
-    fn exit(_account: &mut A, _value: &Self::Value) -> core::result::Result<(), ProgramError> {
+    #[allow(unused_variables)]
+    fn exit(account: &mut A, value: V) -> Result<(), ProgramError> {
         Ok(())
+    }
+}
+
+/// Borrows an address from a constraint value that may be absent.
+/// References forward to the underlying value, and `Option<T>` returns
+/// `None` when the optional account is absent.
+pub trait GetOptionalAddress {
+    /// Returns the address if the value supplies one.
+    fn get_optional_address(&self) -> Option<&'_ Address>;
+}
+
+/// Borrows an address from a value that always has one, such as an
+/// [`Address`], an [`AccountView`], or a loaded [`AnchorAccount`].
+pub trait GetAddress: GetOptionalAddress {
+    /// Returns the same address that [`GetOptionalAddress`] exposes as `Some`.
+    fn get_address(&self) -> &'_ Address;
+}
+impl<T: GetOptionalAddress> GetOptionalAddress for &T {
+    #[inline(always)]
+    fn get_optional_address(&self) -> Option<&'_ Address> {
+        T::get_optional_address(self)
+    }
+}
+impl<T: GetOptionalAddress> GetOptionalAddress for &mut T {
+    #[inline(always)]
+    fn get_optional_address(&self) -> Option<&'_ Address> {
+        T::get_optional_address(self)
+    }
+}
+impl<T: GetOptionalAddress> GetOptionalAddress for Option<T> {
+    #[inline(always)]
+    fn get_optional_address(&self) -> Option<&'_ Address> {
+        T::get_optional_address(self.as_ref()?)
+    }
+}
+impl<T: GetAddress> GetAddress for &T {
+    #[inline(always)]
+    fn get_address(&self) -> &'_ Address {
+        T::get_address(self)
+    }
+}
+impl<T: GetAddress> GetAddress for &mut T {
+    #[inline(always)]
+    fn get_address(&self) -> &'_ Address {
+        T::get_address(self)
+    }
+}
+impl GetOptionalAddress for Address {
+    #[inline(always)]
+    fn get_optional_address(&self) -> Option<&'_ Address> {
+        Some(self)
+    }
+}
+impl GetAddress for Address {
+    #[inline(always)]
+    fn get_address(&self) -> &'_ Address {
+        self
+    }
+}
+impl GetOptionalAddress for AccountView {
+    #[inline(always)]
+    fn get_optional_address(&self) -> Option<&'_ Address> {
+        Some(self.address())
+    }
+}
+impl GetAddress for AccountView {
+    #[inline(always)]
+    fn get_address(&self) -> &'_ Address {
+        self.address()
     }
 }
 

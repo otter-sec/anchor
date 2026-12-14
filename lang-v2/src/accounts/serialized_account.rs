@@ -1,5 +1,6 @@
 use {
     crate::{require, require_eq, AccountInitialize, AnchorAccount, Discriminator, Owner},
+    anchor_lang::{GetAddress, GetOptionalAddress},
     core::{
         marker::PhantomData,
         ops::{Deref, DerefMut},
@@ -421,6 +422,28 @@ where
             self.reacquire_guard_only()?;
         }
         Ok(())
+    }
+}
+
+impl<T, S> GetOptionalAddress for SerializedAccount<T, S>
+where
+    T: Owner + Discriminator,
+    S: AnchorAccountSerialize<T>,
+{
+    #[inline(always)]
+    fn get_optional_address(&self) -> Option<&'_ Address> {
+        Some(self.address())
+    }
+}
+
+impl<T, S> GetAddress for SerializedAccount<T, S>
+where
+    T: Owner + Discriminator,
+    S: AnchorAccountSerialize<T>,
+{
+    #[inline(always)]
+    fn get_address(&self) -> &'_ Address {
+        self.address()
     }
 }
 
