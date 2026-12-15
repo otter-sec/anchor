@@ -42,6 +42,7 @@ struct Item {
 }
 
 impl IdlAccountType for Item {
+    const __IDL_NAME: Option<&'static str> = Some("Item");
     const __IDL_TYPE_DEF: Option<&'static str> = Some("item-type");
 
     fn __register_idl_deps(
@@ -65,12 +66,24 @@ fn slab_idl_surface_forwards_header_metadata() {
 }
 
 #[test]
-fn slab_idl_surface_remains_header_only() {
+fn slab_idl_surface_registers_tail_type_deps() {
     let mut accounts = anchor_lang::Vec::new();
     let mut types = anchor_lang::Vec::new();
     <Slab<Header, Item> as IdlAccountType>::__register_idl_deps(&mut accounts, &mut types);
 
     assert_eq!(accounts.as_slice(), &["header-account"]);
+    assert_eq!(types.as_slice(), &["header-type", "item-type"]);
+}
+
+#[test]
+fn slab_idl_surface_header_only_omits_tail() {
+    let mut accounts = anchor_lang::Vec::new();
+    let mut types = anchor_lang::Vec::new();
+    <Slab<Header, anchor_lang::accounts::HeaderOnly> as IdlAccountType>::__register_idl_deps(
+        &mut accounts,
+        &mut types,
+    );
+
+    assert_eq!(accounts.as_slice(), &["header-account"]);
     assert_eq!(types.as_slice(), &["header-type"]);
-    assert!(!types.iter().any(|entry| entry.contains("item-type")));
 }

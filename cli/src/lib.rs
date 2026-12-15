@@ -8392,6 +8392,7 @@ mod tests {
             accounts: vec![anchor_lang_idl::types::IdlAccount {
                 name: "source_account".to_string(),
                 discriminator: vec![8, 7, 6, 5, 4, 3, 2, 1],
+                slab: None,
             }],
             events: Vec::new(),
             errors: vec![IdlErrorCode {

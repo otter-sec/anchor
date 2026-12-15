@@ -1174,10 +1174,8 @@ where
 impl<H, T> crate::idl_build::IdlAccountType for Slab<H, T>
 where
     H: Pod + Zeroable + SlabSchema + crate::idl_build::IdlAccountType,
+    T: crate::idl_build::IdlAccountType,
 {
-    // IDL currently exposes only the header shape. The dynamic tail cannot be
-    // represented faithfully in the existing spec because `Slab` stores
-    // `[len][pad][items..]`, not a plain `Vec<T>` encoding.
     const __IDL_ACCOUNT_ENTRY: Option<&'static str> = H::__IDL_ACCOUNT_ENTRY;
     const __IDL_TYPE_DEF: Option<&'static str> = H::__IDL_TYPE_DEF;
     fn __idl_account_entry() -> Option<&'static str> {
@@ -1190,7 +1188,53 @@ where
         accounts: &mut crate::Vec<&'static str>,
         types: &mut crate::Vec<&'static str>,
     ) {
-        H::__register_idl_deps(accounts, types);
+        if !Self::HAS_TAIL {
+            H::__register_idl_deps(accounts, types);
+            return;
+        }
+
+        #[cfg(not(any(target_os = "solana", target_arch = "bpf")))]
+        {
+            let item_ref = T::__idl_type_ref().unwrap_or_else(|| {
+                panic!(
+                    "Slab tail item type `{}` has no IDL representation; derive `IdlType` on it",
+                    core::any::type_name::<T>()
+                )
+            });
+            let slab_json = ::alloc::format!(
+                ",\"slab\":{{\"item\":{},\"align\":{},\"padding\":{},\"offset\":{},\"size\":{}}}",
+                item_ref,
+                Self::TAIL_ALIGN,
+                Self::TAIL_PADDING,
+                Self::ITEMS_OFFSET,
+                core::mem::size_of::<T>(),
+            );
+
+            let mut header_accounts = crate::Vec::new();
+            H::__register_idl_deps(&mut header_accounts, types);
+            for entry in header_accounts {
+                if let Some(idx) = entry.find(",\"__anchor_type\":\"") {
+                    let mut augmented =
+                        ::alloc::string::String::with_capacity(entry.len() + slab_json.len());
+                    augmented.push_str(&entry[..idx]);
+                    augmented.push_str(&slab_json);
+                    augmented.push_str(&entry[idx..]);
+                    accounts.push(::alloc::boxed::Box::leak(augmented.into_boxed_str()));
+                } else if let Some(prefix) = entry.strip_suffix('}') {
+                    let augmented = ::alloc::format!("{prefix}{slab_json}}}");
+                    accounts.push(::alloc::boxed::Box::leak(augmented.into_boxed_str()));
+                } else {
+                    accounts.push(entry);
+                }
+            }
+            T::__register_idl_deps(accounts, types);
+        }
+
+        #[cfg(any(target_os = "solana", target_arch = "bpf"))]
+        {
+            H::__register_idl_deps(accounts, types);
+            T::__register_idl_deps(accounts, types);
+        }
     }
 }
 

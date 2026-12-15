@@ -2682,6 +2682,43 @@ pub fn derive_idl_type(input: TokenStream) -> TokenStream {
         .filter(|param| !matches!(param, syn::GenericParam::Lifetime(_)))
         .count();
 
+    let idl_type_ref_fn = if idl_generics_len > 0 {
+        let generic_arg_pushers: Vec<TokenStream2> = input
+            .generics
+            .params
+            .iter()
+            .filter_map(|param| match param {
+                syn::GenericParam::Type(tp) => {
+                    let ident = &tp.ident;
+                    Some(quote! {
+                        let __arg = <#ident as anchor_lang::idl_build::IdlAccountType>::__idl_type_ref()?;
+                        __args.push(anchor_lang::__idl::format!("{{\"kind\":\"type\",\"type\":{__arg}}}"));
+                    })
+                }
+                syn::GenericParam::Const(cp) => {
+                    let ident = &cp.ident;
+                    Some(quote! {
+                        __args.push(anchor_lang::__idl::format!("{{\"kind\":\"const\",\"value\":\"{}\"}}", #ident));
+                    })
+                }
+                syn::GenericParam::Lifetime(_) => None,
+            })
+            .collect();
+        quote! {
+            fn __idl_type_ref() -> Option<anchor_lang::__idl::string::String> {
+                let mut __args = anchor_lang::Vec::new();
+                #(#generic_arg_pushers)*
+                Some(anchor_lang::__idl::format!(
+                    "{{\"defined\":{{\"name\":\"{}\",\"generics\":[{}]}}}}",
+                    #name_str,
+                    __args.join(","),
+                ))
+            }
+        }
+    } else {
+        quote! {}
+    };
+
     let idl_where_clause = if is_bytemuck {
         let type_path = quote! { #name #ty_generics };
         match where_clause {
@@ -2711,6 +2748,7 @@ pub fn derive_idl_type(input: TokenStream) -> TokenStream {
             fn __idl_type_def() -> Option<&'static str> {
                 #idl_type_def
             }
+            #idl_type_ref_fn
             fn __register_idl_deps(
                 accounts: &mut ::anchor_lang::IdlEntries,
                 types: &mut ::anchor_lang::IdlEntries,

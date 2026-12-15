@@ -379,6 +379,7 @@ mod legacy {
             Self {
                 discriminator: get_disc("account", &value.name),
                 name: value.name,
+                slab: None,
             }
         }
     }

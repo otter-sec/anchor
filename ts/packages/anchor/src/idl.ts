@@ -87,9 +87,18 @@ export type IdlSeedAccount = {
   account?: string;
 };
 
+export type IdlSlab = {
+  item: IdlType;
+  align: number;
+  padding: number;
+  offset: number;
+  size: number;
+};
+
 export type IdlAccount = {
   name: string;
   discriminator: IdlDiscriminator;
+  slab?: IdlSlab;
 };
 
 export type IdlEvent = {
