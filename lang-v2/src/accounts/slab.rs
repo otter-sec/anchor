@@ -255,10 +255,16 @@ where
                 core::mem::align_of::<H>() <= 8,
                 "Slab header alignment exceeds Solana's 8-byte account data alignment",
             );
+        }
+        const {
+            // This check must be run on non-solana targets too
             assert!(
                 H::DATA_OFFSET % core::mem::align_of::<H>() == 0,
                 "Slab header DATA_OFFSET is not aligned for the header type",
             );
+        }
+        #[cfg(target_os = "solana")]
+        const {
             assert!(
                 !Self::HAS_TAIL || core::mem::align_of::<T>() <= 8,
                 "Slab tail alignment exceeds Solana's 8-byte account data alignment",
