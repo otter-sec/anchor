@@ -1,6 +1,7 @@
 import { Buffer } from "buffer";
 import { Layout } from "buffer-layout";
 import * as base64 from "../../utils/bytes/base64.js";
+import { asBuffer } from "../../utils/bytes/buffer.js";
 import { Idl, IdlDiscriminator } from "../../idl.js";
 import { IdlCoder } from "./idl.js";
 import { EventCoder } from "../index.js";
@@ -54,12 +55,16 @@ export class BorshEventCoder implements EventCoder {
     }
 
     for (const [name, layout] of this.layouts) {
-      const givenDisc = logArr.subarray(0, layout.discriminator.length);
+      const givenDisc = asBuffer(
+        logArr.subarray(0, layout.discriminator.length)
+      );
       const matches = givenDisc.equals(Buffer.from(layout.discriminator));
       if (matches) {
         return {
           name,
-          data: layout.layout.decode(logArr.subarray(givenDisc.length)),
+          data: layout.layout.decode(
+            asBuffer(logArr.subarray(givenDisc.length))
+          ),
         };
       }
     }

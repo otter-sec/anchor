@@ -3,6 +3,7 @@ import { Buffer } from "buffer";
 import { Layout } from "buffer-layout";
 import * as borsh from "@anchor-lang/borsh";
 import { Idl, IdlDiscriminator } from "../../idl.js";
+import { asBuffer } from "../../utils/bytes/buffer.js";
 import { IdlCoder } from "./idl.js";
 import { AccountsCoder } from "../index.js";
 
@@ -69,7 +70,7 @@ export class BorshAccountsCoder<A extends string = string>
 
   public decodeAny<T = any>(data: Buffer): T {
     for (const [name, layout] of this.accountLayouts) {
-      const givenDisc = data.subarray(0, layout.discriminator.length);
+      const givenDisc = asBuffer(data.subarray(0, layout.discriminator.length));
       const matches = givenDisc.equals(Buffer.from(layout.discriminator));
       if (matches) return this.decodeUnchecked(name, data);
     }
@@ -80,7 +81,7 @@ export class BorshAccountsCoder<A extends string = string>
   public decodeUnchecked<T = any>(accountName: A, acc: Buffer): T {
     // Chop off the discriminator before decoding.
     const discriminator = this.accountDiscriminator(accountName);
-    const data = acc.subarray(discriminator.length);
+    const data = asBuffer(acc.subarray(discriminator.length));
     const layout = this.accountLayouts.get(accountName);
     if (!layout) {
       throw new Error(`Unknown account: ${accountName}`);
