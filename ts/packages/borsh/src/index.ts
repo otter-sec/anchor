@@ -1,7 +1,7 @@
 import {
   blob,
   Layout as LayoutCls,
-  struct,
+  struct as structLayout,
   u32,
   u8,
   union,
@@ -18,8 +18,29 @@ export {
   s32 as i32,
   f32,
   f64,
-  struct,
 } from "buffer-layout";
+
+/**
+ * `buffer-layout`'s `struct`, except that a struct with no fields always
+ * encodes to 0 bytes.
+ *
+ * `buffer-layout`'s `Structure#encode` measures what it wrote from absolute
+ * offset 0 rather than from where it started, so an empty struct encoded at
+ * offset `n` reports `-n` bytes. When it is the last field of another
+ * struct, that struct's encoded length shrinks by `n` and the output is
+ * silently truncated.
+ */
+export function struct<T>(
+  fields: Layout<any>[],
+  property?: string,
+  decodePrefixes?: boolean
+): Layout<T> {
+  const layout = structLayout<T>(fields, property, decodePrefixes);
+  if (fields.length === 0) {
+    layout.encode = () => 0;
+  }
+  return layout;
+}
 
 export interface Layout<T> {
   span: number;
