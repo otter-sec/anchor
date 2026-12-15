@@ -9,9 +9,9 @@ import {
   AllInstructions,
   InstructionContextFn,
   MakeInstructionsNamespace,
-} from "./types";
-import { IdlCoder } from "../../coder/borsh/idl";
-import { decode } from "../../utils/bytes/base64";
+} from "./types.js";
+import { IdlCoder } from "../../coder/borsh/idl.js";
+import { decode } from "../../utils/bytes/base64.js";
 
 export default class ViewFactory {
   public static build<IDL extends Idl, I extends AllInstructions<IDL>>(

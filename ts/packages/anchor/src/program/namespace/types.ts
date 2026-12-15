@@ -15,9 +15,9 @@ import {
   IdlDefinedFieldsNamed,
   IdlDefinedFieldsTuple,
   IdlArrayLen,
-} from "../../idl";
-import { Accounts, Context } from "../context";
-import { MethodsBuilder } from "./methods";
+} from "../../idl.js";
+import { Accounts, Context } from "../context.js";
+import { MethodsBuilder } from "./methods.js";
 
 /**
  * All instructions for an IDL.

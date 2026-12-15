@@ -1,7 +1,7 @@
 import { EventCoder } from "../index.js";
 import { Idl } from "../../idl.js";
-import { Event } from "../../program/event";
-import { IdlEvent } from "../../idl";
+import { Event } from "../../program/event.js";
+import { IdlEvent } from "../../idl.js";
 
 export class SystemEventsCoder implements EventCoder {
   constructor(_idl: Idl) {}

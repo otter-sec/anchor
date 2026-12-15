@@ -1,16 +1,10 @@
-import { isBrowser } from "../common";
-
+// `TextEncoder`/`TextDecoder` are globals in browsers and in every Node
+// version this package supports, so no `require("util")` is needed (which
+// would throw in the ESM build).
 export function decode(array: Buffer | Uint8Array): string {
-  const decoder = isBrowser
-    ? new TextDecoder("utf-8") // Browser https://caniuse.com/textencoder.
-    : new (require("util").TextDecoder)("utf-8"); // Node.
-
-  return decoder.decode(array);
+  return new TextDecoder("utf-8").decode(array);
 }
 
 export function encode(input: string): Uint8Array {
-  const encoder = isBrowser
-    ? new TextEncoder() // Browser.
-    : new (require("util").TextEncoder)("utf-8"); // Node.
-  return encoder.encode(input);
+  return new TextEncoder().encode(input);
 }

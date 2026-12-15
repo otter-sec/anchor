@@ -1,6 +1,6 @@
 import { PublicKey } from "@solana/web3.js";
 import Provider from "../../provider.js";
-import { SuccessfulTxSimulationResponse } from "src/utils/rpc.js";
+import { SuccessfulTxSimulationResponse } from "../../utils/rpc.js";
 import { splitArgsAndCtx } from "../context.js";
 import { TransactionFn } from "./transaction.js";
 import { EventParser, Event } from "../event.js";
@@ -11,7 +11,7 @@ import {
   AllInstructions,
   InstructionContextFn,
   MakeInstructionsNamespace,
-} from "./types";
+} from "./types.js";
 
 export default class SimulateFactory {
   public static build<IDL extends Idl, I extends AllInstructions<IDL>>(
