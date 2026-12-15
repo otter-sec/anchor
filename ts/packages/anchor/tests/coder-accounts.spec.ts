@@ -239,7 +239,8 @@ describe("coder.accounts", () => {
     // Trimmed from tests/idl/programs/generics: a concrete argument
     // (`Nested<u32, U>`), a generic type as an argument
     // (`Nested<T, Nested<T, U>>`, also in a `Vec`) and a const generic
-    // passed through by name (`GenericEnum<T, U, N>`).
+    // passed through by name (`GenericEnum<T, U, N>`). Also cover
+    // arrays as type arguments (`Nested<[T; 2], [T; N]>`).
     const idl: Idl = {
       address: "Generics111111111111111111111111111111111111",
       metadata: { name: "generics", version: "0.1.0", spec: "0.1.0" },
@@ -348,6 +349,21 @@ describe("coder.accounts", () => {
                 },
               },
               {
+                name: "arrays",
+                type: {
+                  defined: {
+                    name: "Nested",
+                    generics: [
+                      { kind: "type", type: { array: [{ generic: "T" }, 2] } },
+                      {
+                        kind: "type",
+                        type: { array: [{ generic: "T" }, { generic: "N" }] },
+                      },
+                    ],
+                  },
+                },
+              },
+              {
                 name: "list",
                 type: {
                   vec: {
@@ -397,6 +413,7 @@ describe("coder.accounts", () => {
         gen1: 1,
         gen3: { gen1: 2, gen2: new BN(3) },
         gen7: { gen1: 4, gen2: { gen1: 5, gen2: new BN(6) } },
+        arrays: { gen1: [13, 14], gen2: [15, 16, 17] },
         list: [{ gen1: 10, gen2: { gen1: 11, gen2: new BN(12) } }],
         enm: { Arr: { "0": [7, 8, 9] } },
       },
@@ -412,6 +429,8 @@ describe("coder.accounts", () => {
       ...[4, 0], // gen7.gen1: u16
       ...[5, 0], // gen7.gen2.gen1: u16
       ...[6, 0, 0, 0, 0, 0, 0, 0], // gen7.gen2.gen2: u64
+      ...[13, 0, 14, 0], // arrays.gen1: [u16; 2]
+      ...[15, 0, 16, 0, 17, 0], // arrays.gen2: [u16; 3]
       ...[1, 0, 0, 0, 10, 0, 11, 0], // list: one element, two u16s
       ...[12, 0, 0, 0, 0, 0, 0, 0], // list[0].gen2.gen2: u64
       ...[1, 7, 0, 8, 0, 9, 0], // enm: Arr([u16; 3])
@@ -422,8 +441,8 @@ describe("coder.accounts", () => {
       JSON.stringify(coder.accounts.decode("GenericAccount", encoded)),
       JSON.stringify(account)
     );
-    // 8 + 2 + 12 + 12, 1 for the vec, and the largest variant, Unnamed
+    // 8 + 2 + 12 + 12 + 4 + 6, 1 for the vec, and the largest variant, Unnamed
     // (1 + 2 + 8). `size` counts a variable-length type as 1.
-    assert.strictEqual(coder.accounts.size("GenericAccount"), 46);
+    assert.strictEqual(coder.accounts.size("GenericAccount"), 56);
   });
 });
