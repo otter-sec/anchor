@@ -16,6 +16,7 @@ import {
   IdlInstructionAccounts,
   IdlDiscriminator,
 } from "../../idl.js";
+import { asBuffer } from "../../utils/bytes/buffer.js";
 import { IdlCoder } from "./idl.js";
 import { InstructionCoder } from "../index.js";
 
@@ -413,12 +414,12 @@ export class BorshInstructionCoder implements InstructionCoder {
     }
 
     for (const [name, layout] of this.ixLayouts) {
-      const givenDisc = ix.subarray(0, layout.discriminator.length);
+      const givenDisc = asBuffer(ix.subarray(0, layout.discriminator.length));
       const matches = givenDisc.equals(Buffer.from(layout.discriminator));
       if (matches) {
         return {
           name,
-          data: layout.layout.decode(ix.subarray(givenDisc.length)),
+          data: layout.layout.decode(asBuffer(ix.subarray(givenDisc.length))),
         };
       }
     }

@@ -448,7 +448,13 @@ class BytesLayout extends LayoutCls<Buffer> {
         )}: length ${length} exceeds ${remainingBytes} remaining bytes`
       );
     }
-    return b.subarray(dataOffset, dataOffset + length);
+    // Typed as `Uint8Array` because Hermes (React Native) returns one from
+    // the `subarray` that `Buffer` inherits. Wrap the view to keep returning
+    // a `Buffer`.
+    const bytes: Uint8Array = b.subarray(dataOffset, dataOffset + length);
+    return Buffer.isBuffer(bytes)
+      ? bytes
+      : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   }
 
   getSpan(b: Buffer, offset = 0): number {
