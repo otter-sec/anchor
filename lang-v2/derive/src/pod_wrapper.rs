@@ -160,6 +160,7 @@ pub fn expand(item: TokenStream) -> TokenStream {
     });
 
     let name_str = name.to_string();
+    let pod_name_str = pod_name.to_string();
     let invalid_debug_msg = format!("{}(invalid={{}})", name_str);
     let invalid_panic_msg = format!("invalid {} discriminant: {{}}", name_str);
 
@@ -248,6 +249,7 @@ pub fn expand(item: TokenStream) -> TokenStream {
             not(any(target_os = "solana", target_arch = "bpf"))
         ))]
         impl anchor_lang::idl_build::IdlAccountType for #pod_name {
+            const __IDL_NAME: Option<&'static str> = Some(#pod_name_str);
             const __IDL_TYPE_DEF: Option<&'static str> = Some(#idl_type_def);
 
             fn __register_idl_deps(

@@ -133,9 +133,20 @@ pub struct IdlSeedAccount {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct IdlSlab {
+    pub item: IdlType,
+    pub align: usize,
+    pub padding: usize,
+    pub offset: usize,
+    pub size: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct IdlAccount {
     pub name: String,
     pub discriminator: IdlDiscriminator,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub slab: Option<IdlSlab>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

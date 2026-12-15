@@ -36,7 +36,8 @@ pub struct Ledger {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Default, bytemuck::Pod, bytemuck::Zeroable)]
+#[derive(Clone, Copy, Default, bytemuck::Pod, bytemuck::Zeroable, IdlType)]
+#[idl(bytemuck)]
 pub struct LedgerEntry {
     pub amount: u64,
 }

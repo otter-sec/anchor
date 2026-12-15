@@ -73,6 +73,13 @@ pub trait IdlAccountType {
         Self::__IDL_TYPE_DEF
     }
 
+    /// Serialized `IdlType` JSON reference for this type (e.g. `"u64"`,
+    /// `{"defined":{"name":"Entry"}}`, `{"array":["u8",32]}`).
+    #[doc(hidden)]
+    fn __idl_type_ref() -> Option<alloc::string::String> {
+        Self::__IDL_NAME.map(|name| alloc::format!("{{\"defined\":{{\"name\":\"{name}\"}}}}"))
+    }
+
     /// Push this type's accounts/types entries (if any) and recursively
     /// register every user-defined type its fields reference. Default: no-op.
     ///
@@ -132,6 +139,45 @@ pub fn validate_account_discriminator_entries(entries: &[&str]) {
                 .is_some_and(|remainder| remainder.starts_with(','))
     }
 
+    fn slab_tail_desc(entry: &str) -> &str {
+        const SLAB_ITEM_MARKER: &str = "\"slab\":{\"item\":";
+        let Some(start) = entry.find(SLAB_ITEM_MARKER) else {
+            return "none (header-only)";
+        };
+        let rest = &entry[start + SLAB_ITEM_MARKER.len()..];
+        let mut depth = 0usize;
+        let mut in_str = false;
+        let mut escaped = false;
+        for (idx, ch) in rest.char_indices() {
+            if in_str {
+                if escaped {
+                    escaped = false;
+                } else if ch == '\\' {
+                    escaped = true;
+                } else if ch == '"' {
+                    in_str = false;
+                    if depth == 0 {
+                        return &rest[..=idx];
+                    }
+                }
+                continue;
+            }
+            match ch {
+                '"' => in_str = true,
+                '{' | '[' => depth += 1,
+                '}' | ']' => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        return &rest[..=idx];
+                    }
+                }
+                ',' if depth == 0 => return &rest[..idx],
+                _ => {}
+            }
+        }
+        rest
+    }
+
     for (index, outer) in entries.iter().enumerate() {
         let Some(outer_disc) = field(outer, DISC_MARKER, ']') else {
             continue;
@@ -146,6 +192,14 @@ pub fn validate_account_discriminator_entries(entries: &[&str]) {
             let Some(inner_type) = field(inner, TYPE_MARKER, '"') else {
                 continue;
             };
+            if outer_type == inner_type && outer != inner {
+                let outer_tail = slab_tail_desc(outer);
+                let inner_tail = slab_tail_desc(inner);
+                panic!(
+                    "Conflicting Slab tail metadata for account `{outer_type}`: first tail \
+                     `{outer_tail}` vs second tail `{inner_tail}`"
+                );
+            }
             if outer_type != inner_type
                 && (is_prefix(outer_disc, inner_disc) || is_prefix(inner_disc, outer_disc))
             {
@@ -174,33 +228,42 @@ pub fn strip_account_entry_identity(entry: &str) -> alloc::string::String {
 // forward to their element type so a `Vec<Inner>` field still pulls `Inner`
 // into the registry.
 
-macro_rules! impl_idl_account_type_noop {
-    ($($t:ty),* $(,)?) => {
+macro_rules! impl_idl_account_type_primitive {
+    ($(($t:ty, $idl:literal)),* $(,)?) => {
         $(
             #[doc(hidden)]
-            impl IdlAccountType for $t {}
+            impl IdlAccountType for $t {
+                fn __idl_type_ref() -> Option<alloc::string::String> {
+                    Some(alloc::string::String::from(concat!("\"", $idl, "\"")))
+                }
+            }
         )*
     };
 }
 
-impl_idl_account_type_noop!(
-    bool,
-    u8,
-    u16,
-    u32,
-    u64,
-    u128,
-    i8,
-    i16,
-    i32,
-    i64,
-    i128,
-    f32,
-    f64,
-    alloc::string::String,
-    str,
-    pinocchio::address::Address,
+impl_idl_account_type_primitive!(
+    (bool, "bool"),
+    (u8, "u8"),
+    (u16, "u16"),
+    (u32, "u32"),
+    (u64, "u64"),
+    (u128, "u128"),
+    (i8, "i8"),
+    (i16, "i16"),
+    (i32, "i32"),
+    (i64, "i64"),
+    (i128, "i128"),
+    (f32, "f32"),
+    (f64, "f64"),
+    (pinocchio::address::Address, "pubkey"),
 );
+
+#[doc(hidden)]
+impl IdlAccountType for alloc::string::String {}
+#[doc(hidden)]
+impl IdlAccountType for str {}
+#[doc(hidden)]
+impl IdlAccountType for crate::accounts::HeaderOnly {}
 
 // Pod scalar wrappers are referenced by name (`{"defined":{"name":"PodU64"}}`),
 // both as direct field types and as `PodVec` elements, so their align-1 layout
@@ -356,6 +419,11 @@ impl<T: IdlAccountType> IdlAccountType for Option<T> {
 
 #[doc(hidden)]
 impl<T: IdlAccountType, const N: usize> IdlAccountType for [T; N] {
+    fn __idl_type_ref() -> Option<alloc::string::String> {
+        let inner = T::__idl_type_ref()?;
+        Some(alloc::format!("{{\"array\":[{inner},{N}]}}"))
+    }
+
     fn __register_idl_deps(
         accounts: &mut crate::Vec<&'static str>,
         types: &mut crate::Vec<&'static str>,
@@ -384,6 +452,14 @@ where
          defined\":{\"name\":\"PodU16\"}}},{\"name\":\"data\",\"type\":{\"array\":[{\"generic\":\"\
          T\"},{\"generic\":\"MAX\"}]}}]}}",
     );
+
+    fn __idl_type_ref() -> Option<alloc::string::String> {
+        let elem = T::__idl_type_ref()?;
+        Some(alloc::format!(
+            "{{\"defined\":{{\"name\":\"PodVec\",\"generics\":[{{\"kind\":\"type\",\"type\":\
+             {elem}}},{{\"kind\":\"const\",\"value\":\"{MAX}\"}}]}}}}",
+        ))
+    }
 
     fn __register_idl_deps(
         accounts: &mut crate::Vec<&'static str>,
