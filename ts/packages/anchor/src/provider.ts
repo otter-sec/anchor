@@ -17,6 +17,7 @@ import {
 } from "@solana/web3.js";
 import { bs58 } from "./utils/bytes/index.js";
 import { isBrowser, isVersionedTransaction } from "./utils/common.js";
+import NodeWallet from "./nodewallet.js";
 import {
   simulateTransaction,
   SuccessfulTxSimulationResponse,
@@ -118,7 +119,6 @@ export class AnchorProvider implements Provider {
       url ?? "http://127.0.0.1:8899",
       opts.preflightCommitment
     );
-    const NodeWallet = require("./nodewallet.js").default;
     const wallet = NodeWallet.local();
     return new AnchorProvider(connection, wallet, opts);
   }
@@ -134,14 +134,12 @@ export class AnchorProvider implements Provider {
       throw new Error(`Provider env is not available on browser.`);
     }
 
-    const process = require("process");
     const url = process.env.ANCHOR_PROVIDER_URL;
     if (url === undefined) {
       throw new Error("ANCHOR_PROVIDER_URL is not defined");
     }
     const options = AnchorProvider.defaultOptions();
     const connection = new Connection(url, options.commitment);
-    const NodeWallet = require("./nodewallet.js").default;
     const wallet = NodeWallet.local();
 
     return new AnchorProvider(connection, wallet, options);

@@ -4,8 +4,17 @@ import {
   Transaction,
   VersionedTransaction,
 } from "@solana/web3.js";
-import { Wallet } from "./provider";
+import { Wallet } from "./provider.js";
 import { isVersionedTransaction } from "./utils/common.js";
+
+// `require` doesn't exist in the ESM build. `process.getBuiltinModule`
+// (Node >= 20.16) loads `fs` from both builds, and keeps it out of browser
+// bundles since it's only resolved at call time.
+function nodeFs(): typeof import("fs") {
+  return (
+    process as unknown as { getBuiltinModule(id: "fs"): typeof import("fs") }
+  ).getBuiltinModule("fs");
+}
 
 /**
  * Node only wallet.
@@ -14,8 +23,6 @@ export default class NodeWallet implements Wallet {
   constructor(readonly payer: Keypair) {}
 
   static local(): NodeWallet {
-    const process = require("process");
-
     if (!process.env.ANCHOR_WALLET) {
       throw new Error(
         "expected environment variable `ANCHOR_WALLET` is not set."
@@ -25,7 +32,7 @@ export default class NodeWallet implements Wallet {
     const payer = Keypair.fromSecretKey(
       Uint8Array.from(
         JSON.parse(
-          require("fs").readFileSync(process.env.ANCHOR_WALLET, {
+          nodeFs().readFileSync(process.env.ANCHOR_WALLET, {
             encoding: "utf-8",
           })
         )

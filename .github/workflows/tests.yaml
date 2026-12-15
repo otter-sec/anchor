@@ -105,6 +105,7 @@ jobs:
       - run: cd ts/packages/borsh && yarn build
       - run: cd ts/packages/anchor-errors && yarn build
       - run: cd ts/packages/anchor && yarn test
+      - run: cd ts/packages/anchor && yarn build:node && yarn test:esm
       - run: cd ts/packages/anchor && yarn lint
       - uses: nick-fields/retry@14672906e672a08bd6eeb15720e9ed3ce869cdd4 # v2
         with:

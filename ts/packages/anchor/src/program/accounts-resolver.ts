@@ -18,14 +18,14 @@ import {
 import { AllInstructions } from "./namespace/types.js";
 import Provider from "../provider.js";
 import { AccountNamespace } from "./namespace/account.js";
-import { BorshAccountsCoder } from "src/coder/index.js";
-import { decodeTokenAccount } from "./token-account-layout";
+import { BorshAccountsCoder } from "../coder/index.js";
+import { decodeTokenAccount } from "./token-account-layout.js";
 import { Address, Program, translateAddress } from "./index.js";
 import {
   PartialAccounts,
   flattenPartialAccounts,
   isPartialAccounts,
-} from "./namespace/methods";
+} from "./namespace/methods.js";
 
 export type AccountsGeneric = {
   [name: string]: PublicKey | AccountsGeneric;

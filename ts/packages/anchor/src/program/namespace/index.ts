@@ -8,8 +8,8 @@ import RpcFactory, { RpcNamespace } from "./rpc.js";
 import AccountFactory, { AccountNamespace } from "./account.js";
 import SimulateFactory, { SimulateNamespace } from "./simulate.js";
 import { parseIdlErrors } from "../common.js";
-import { MethodsBuilderFactory, MethodsNamespace } from "./methods";
-import ViewFactory, { ViewNamespace } from "./views";
+import { MethodsBuilderFactory, MethodsNamespace } from "./methods.js";
+import ViewFactory, { ViewNamespace } from "./views.js";
 import { CustomAccountResolver } from "../accounts-resolver.js";
 
 // Re-exports.
@@ -19,8 +19,8 @@ export { RpcNamespace, RpcFn } from "./rpc.js";
 export { AccountNamespace, AccountClient, ProgramAccount } from "./account.js";
 export { SimulateNamespace, SimulateFn } from "./simulate.js";
 export { IdlAccounts, IdlTypes, DecodeType, IdlEvents } from "./types.js";
-export { MethodsBuilderFactory, MethodsNamespace } from "./methods";
-export { ViewNamespace, ViewFn } from "./views";
+export { MethodsBuilderFactory, MethodsNamespace } from "./methods.js";
+export { ViewNamespace, ViewFn } from "./views.js";
 
 export default class NamespaceFactory {
   /**
