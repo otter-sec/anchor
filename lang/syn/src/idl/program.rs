@@ -113,8 +113,9 @@ pub fn gen_idl_print_fn_program(program: &Program) -> TokenStream {
 
             #(
                 if let Some(ty) = <#defined>::create_type() {
-                    types.insert(<#defined>::get_full_path(), ty);
-                    <#defined>::insert_types(&mut types);
+                    if types.insert(<#defined>::get_full_path(), ty).is_none() {
+                        <#defined>::insert_types(&mut types);
+                    }
                 }
             );*
 
@@ -182,4 +183,35 @@ fn check_safety_comments() -> Result<()> {
     CrateContext::parse(program_path.join("src").join("lib.rs"))
         .map_err(|e| syn::Error::new(e.span(), format!("Failed to parse crate: {e}")))?
         .safety_checks()
+}
+
+#[cfg(test)]
+mod tests {
+    use {super::*, syn::parse_quote};
+
+    #[test]
+    fn program_idl_guards_recursive_type_insertion() {
+        let program: Program = parse_quote! {
+            pub mod my_program {
+                use super::*;
+
+                pub fn handle(_ctx: Context<MyAccounts>, _arg: RecursiveArg) -> Result<()> {
+                    Ok(())
+                }
+            }
+        };
+
+        let generated = gen_idl_print_fn_program(&program).to_string();
+        let expected_guard = quote! {
+            if types.insert(<RecursiveArg>::get_full_path(), ty).is_none() {
+                <RecursiveArg>::insert_types(&mut types);
+            }
+        }
+        .to_string();
+
+        assert!(
+            generated.contains(&expected_guard),
+            "expected guarded insert_types in generated program IDL, got:\n{generated}"
+        );
+    }
 }

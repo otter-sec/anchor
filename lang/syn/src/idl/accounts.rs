@@ -157,8 +157,9 @@ pub fn gen_idl_build_impl_accounts_struct(accounts: &AccountsStruct) -> TokenStr
                             accounts.insert(account.name.clone(), account);
                         }
 
-                        types.insert(ty.name.clone(), ty);
-                        <#defined>::insert_types(types);
+                        if types.insert(ty.name.clone(), ty).is_none() {
+                            <#defined>::insert_types(types);
+                        }
                     }
                 );*
 
