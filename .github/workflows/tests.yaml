@@ -89,6 +89,8 @@ jobs:
       - run: ./.github/scripts/check-solana-program-version.sh
       # FIXME: Enable `idl-build`
       - run: cargo test --workspace --exclude avm --features allow-missing-optionals,anchor-debug,derive,event-cpi,init-if-needed,lazy-account
+      # IDL integration tests require idl-build without lazy-account.
+      - run: cargo test -p anchor-lang -p anchor-syn --features idl-build --lib --test 'idl_*'
       # run async tests for anchor-client
       - run: cargo test -p anchor-client --features async
       # using singlethreaded testing for avm so that tests that change files do not conflict with each other
