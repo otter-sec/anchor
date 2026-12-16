@@ -44,8 +44,9 @@ fn impl_idl_build(
             quote! {
                 #(
                     if let Some(ty) = <#defined>::create_type() {
-                        types.insert(<#defined>::get_full_path(), ty);
-                        <#defined>::insert_types(types);
+                        if types.insert(<#defined>::get_full_path(), ty).is_none() {
+                            <#defined>::insert_types(types);
+                        }
                     }
                 );*
             },

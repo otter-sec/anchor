@@ -52,19 +52,21 @@ fn impl_idl_build_event(event_struct: &syn::ItemStruct) -> TokenStream {
 
     let fn_body = match gen_idl_type_def_struct(event_struct) {
         Ok((ts, defined)) => quote! {
-            #(
-                if let Some(ty) = <#defined>::create_type() {
-                    types.insert(<#defined>::get_full_path(), ty);
-                    <#defined>::insert_types(types);
-                }
-            );*
-
             let ty = #ts;
             let event = #idl::IdlEvent {
                 name: ty.name.clone(),
                 discriminator: Self::DISCRIMINATOR.into(),
             };
             types.insert(ty.name.clone(), ty);
+
+            #(
+                if let Some(ty) = <#defined>::create_type() {
+                    if types.insert(<#defined>::get_full_path(), ty).is_none() {
+                        <#defined>::insert_types(types);
+                    }
+                }
+            );*
+
             Some(event)
         },
         _ => quote! { None },
