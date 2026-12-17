@@ -383,6 +383,34 @@ impl<T: PartialEq> PartialEq for Vec<T> {
 
 impl<T: Eq> Eq for Vec<T> {}
 
+// Comparisons with slices, arrays, and standard vectors, matching the
+// `PartialEq` impls of `std::vec::Vec`.
+macro_rules! impl_slice_eq {
+    ([$($vars:tt)*] $lhs:ty, $rhs:ty) => {
+        impl<T, U, $($vars)*> PartialEq<$rhs> for $lhs
+        where
+            T: PartialEq<U>,
+        {
+            fn eq(&self, other: &$rhs) -> bool {
+                self[..] == other[..]
+            }
+        }
+    };
+}
+
+impl_slice_eq! { [] Vec<T>, [U] }
+impl_slice_eq! { [] Vec<T>, &[U] }
+impl_slice_eq! { [] Vec<T>, &mut [U] }
+impl_slice_eq! { [const N: usize] Vec<T>, [U; N] }
+impl_slice_eq! { [const N: usize] Vec<T>, &[U; N] }
+impl_slice_eq! { [] [T], Vec<U> }
+impl_slice_eq! { [] &[T], Vec<U> }
+impl_slice_eq! { [] &mut [T], Vec<U> }
+#[cfg(not(any(target_os = "solana", target_arch = "bpf")))]
+impl_slice_eq! { [] Vec<T>, std::vec::Vec<U> }
+#[cfg(not(any(target_os = "solana", target_arch = "bpf")))]
+impl_slice_eq! { [] std::vec::Vec<T>, Vec<U> }
+
 // Ordering and hashing delegate to the slice, as `std::vec::Vec` does, so a
 // `Vec` can key a `BTreeMap` / `BTreeSet` or `HashMap` / `HashSet` and hashes
 // like the equivalent slice.
@@ -491,6 +519,21 @@ impl From<&str> for Vec<u8> {
 impl<T> From<Vec<T>> for std::vec::Vec<T> {
     fn from(value: Vec<T>) -> Self {
         value.into_vec()
+    }
+}
+
+/// Converts from a standard vector without allocating or moving elements.
+#[cfg(not(any(target_os = "solana", target_arch = "bpf")))]
+impl<T> From<std::vec::Vec<T>> for Vec<T> {
+    fn from(value: std::vec::Vec<T>) -> Self {
+        let mut value = ManuallyDrop::new(value);
+        Self {
+            allocation: Allocation {
+                ptr: unsafe { NonNull::new_unchecked(value.as_mut_ptr()) },
+                cap: value.capacity(),
+            },
+            len: value.len(),
+        }
     }
 }
 

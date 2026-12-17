@@ -120,6 +120,79 @@ fn orders_and_hashes_like_std_vec() {
 }
 
 #[test]
+// The references and the empty-array comparison are deliberate: they exercise
+// the `&[U]` / `&mut [U]` impls and inference of `[]` against them.
+#[allow(clippy::op_ref, clippy::comparison_to_empty)]
+fn compares_with_slices_arrays_and_std_vecs() {
+    let mut values = Vec::from([1u8, 2, 3]);
+    let mut array = [1u8, 2, 3];
+
+    assert!(values == [1, 2, 3]);
+    assert!(values == &[1, 2, 3]);
+    assert!(values == array[..]);
+    assert!(values == &array[..]);
+    assert!(values == &mut array[..]);
+    assert!(array[..] == values);
+    assert!(&array[..] == values);
+    assert!(&mut array[..] == values);
+    assert!(values == std::vec![1, 2, 3]);
+    assert!(std::vec![1, 2, 3] == values);
+    assert!(values != [1, 2]);
+    assert!(values != &[1, 2, 4][..]);
+    assert!(values != std::vec![1, 2, 3, 4]);
+
+    // Element types only need to compare with each other.
+    let strings = Vec::from(["a", "b"]);
+    let owned: std::vec::Vec<String> = std::vec!["a".into(), "b".into()];
+    assert!(owned == strings);
+
+    values.clear();
+    assert!(values == []);
+}
+
+#[test]
+fn converts_from_std_vec_without_reallocating() {
+    #[repr(align(64))]
+    struct CountDrop<'a>(&'a Cell<usize>);
+
+    impl Drop for CountDrop<'_> {
+        fn drop(&mut self) {
+            self.0.set(self.0.get() + 1);
+        }
+    }
+
+    let drops = Cell::new(0);
+    let mut original = std::vec::Vec::with_capacity(4);
+    original.push(CountDrop(&drops));
+    let pointer = original.as_ptr();
+    let mut converted = Vec::from(original);
+    assert_eq!(converted.as_ptr(), pointer);
+    assert_eq!(converted.len(), 1);
+    assert_eq!(converted.capacity(), 4);
+    assert_eq!(drops.get(), 0);
+    // Growing reallocates through the same allocator std allocated with.
+    for _ in 0..8 {
+        converted.push(CountDrop(&drops));
+    }
+    drop(converted);
+    assert_eq!(drops.get(), 9);
+
+    let empty = Vec::from(std::vec::Vec::<u64>::new());
+    assert_eq!(empty.capacity(), 0);
+    assert!(empty.is_empty());
+    let units = Vec::from(std::vec![(), ()]);
+    assert_eq!(units.len(), 2);
+    assert_eq!(units.capacity(), usize::MAX);
+
+    // Round trip keeps the same buffer.
+    let original = std::vec![7u32; 3];
+    let pointer = original.as_ptr();
+    let round_trip = Vec::from(original).into_vec();
+    assert_eq!(round_trip.as_ptr(), pointer);
+    assert_eq!(round_trip, [7, 7, 7]);
+}
+
+#[test]
 fn dedup_removes_only_consecutive_duplicates() {
     let mut values = Vec::from([1, 1, 2, 2, 1]);
     values.dedup();
