@@ -6520,7 +6520,7 @@ fn impl_program(
                         anchor_lang::address_eq(__return_data.program_id(), &self.program),
                         "return data program id mismatch"
                     );
-                    anchor_lang::wincode::config::deserialize(
+                    anchor_lang::wincode::config::deserialize_exact(
                         __return_data.as_slice(),
                         anchor_lang::BORSH_CONFIG,
                     )
@@ -6544,7 +6544,7 @@ fn impl_program(
                         Dst = T,
                     >,
                 {
-                    anchor_lang::wincode::config::deserialize(
+                    anchor_lang::wincode::config::deserialize_exact(
                         bytes,
                         anchor_lang::BORSH_CONFIG,
                     )
