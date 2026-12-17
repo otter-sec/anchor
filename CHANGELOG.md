@@ -16,6 +16,8 @@ The minor version will be incremented upon a breaking change and the patch versi
 
 ### Fixes
 
+- lang-v2: Generate event helpers for dynamic `declare_program!` events and recognize `anchor_lang::Vec` in `InitSpace` ([#5440](https://github.com/otter-sec/anchor/pull/5440)).
+
 ### Breaking
 
 - Anchor v2 removes `AccountLoader` and moves `AccountCursor` to the hidden macro support namespace.

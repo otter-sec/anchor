@@ -288,6 +288,7 @@ fn builtin_type_name(ty_path: &syn::TypePath) -> Option<&'static str> {
         ("Vec", &["Vec"]),
         ("Vec", &["alloc", "vec", "Vec"]),
         ("Vec", &["std", "vec", "Vec"]),
+        ("Vec", &["anchor_lang", "Vec"]),
         ("Vec", &["anchor_lang", "__idl", "vec", "Vec"]),
     ];
 
