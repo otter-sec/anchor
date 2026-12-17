@@ -151,6 +151,17 @@ unsafe impl<T: Send> Send for Vec<T> {}
 unsafe impl<T: Sync> Sync for Vec<T> {}
 
 impl<T> Vec<T> {
+    // The smallest capacity growth allocates, as in `std::vec::Vec`: small
+    // elements skip the 1 -> 2 -> 4 steps, each of which leaves a dead copy on
+    // the SBF bump heap, while large elements still grow one at a time.
+    const MIN_NON_ZERO_CAP: usize = if size_of::<T>() == 1 {
+        8
+    } else if size_of::<T>() <= 1024 {
+        4
+    } else {
+        1
+    };
+
     pub const fn new() -> Self {
         Self {
             allocation: Allocation {
@@ -212,7 +223,7 @@ impl<T> Vec<T> {
 
         let max_capacity = (isize::MAX as usize) / size_of::<T>();
         let doubled = self.capacity().saturating_mul(2).min(max_capacity);
-        self.grow(required.max(doubled))
+        self.grow(required.max(doubled).max(Self::MIN_NON_ZERO_CAP))
     }
 
     fn grow(&mut self, capacity: usize) -> Result<(), TryReserveError> {

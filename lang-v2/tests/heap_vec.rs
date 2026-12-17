@@ -334,6 +334,49 @@ fn retain_panicking_predicate_drops_every_element_once() {
 }
 
 #[test]
+fn growth_starts_at_a_minimum_capacity_like_std() {
+    let mut bytes = Vec::<u8>::new();
+    bytes.push(1);
+    assert_eq!(bytes.capacity(), 8);
+
+    let mut words = Vec::<u64>::new();
+    let capacities: std::vec::Vec<_> = (0..9)
+        .map(|n| {
+            words.push(n);
+            words.capacity()
+        })
+        .collect();
+    assert_eq!(capacities, [4, 4, 4, 4, 8, 8, 8, 8, 16]);
+
+    let mut large = Vec::<[u8; 2048]>::new();
+    large.push([0; 2048]);
+    assert_eq!(large.capacity(), 1);
+    large.push([0; 2048]);
+    assert_eq!(large.capacity(), 2);
+
+    // Requests above the minimum are honoured exactly on first growth.
+    let mut extended = Vec::<u64>::new();
+    extended.extend_from_slice(&[0; 10]);
+    assert_eq!(extended.capacity(), 10);
+
+    // Explicit capacities stay exact; growth from them still respects it.
+    let mut exact = Vec::<u64>::with_capacity(1);
+    assert_eq!(exact.capacity(), 1);
+    exact.extend_from_slice(&[1, 2]);
+    assert_eq!(exact.capacity(), 4);
+
+    // Each case matches std's growth for the same operations.
+    let mut std_words = std::vec::Vec::<u64>::new();
+    let std_capacities: std::vec::Vec<_> = (0..9)
+        .map(|n| {
+            std_words.push(n);
+            std_words.capacity()
+        })
+        .collect();
+    assert_eq!(capacities, std_capacities);
+}
+
+#[test]
 fn dedup_removes_only_consecutive_duplicates() {
     let mut values = Vec::from([1, 1, 2, 2, 1]);
     values.dedup();
