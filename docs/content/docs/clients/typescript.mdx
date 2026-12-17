@@ -356,6 +356,18 @@ runtime applies its defaults. Version 1 messages are budgeted zero for any limit
 left unset, so `AnchorProvider` sets 200,000 compute units and 64 MiB of loaded
 account data on them, as does `provider.simulate`.
 
+Messages sent without `AnchorProvider`, e.g. built with `.transactionMessage()`
+and sent with a wallet adapter, need their limits set too when they are version
+1. `withDefaultResourceLimits` sets the defaults above:
+
+```ts
+import { withDefaultResourceLimits } from "@anchor-lang/core";
+
+const message = withDefaultResourceLimits(
+  await program.methods.initialize(data).transactionMessage(),
+);
+```
+
 ### Transaction Versions
 
 Transaction messages built by `@anchor-lang/core` default to version 1. Version
@@ -368,6 +380,10 @@ const provider = new AnchorProvider(client, wallet, { transactionVersion: 0 });
 
 await program.methods.initialize(data).transactionVersion(0).rpc();
 ```
+
+Programs whose provider does not declare a `transactionVersion`, such as a
+custom `Provider` implementation, build version 0 messages, as only a provider
+setting their resource limits can send version 1 ones.
 
 Wallet adapters reject unsupported versions with a `WalletSignTransactionError`
 before the wallet is asked to sign. Version 1 also needs a cluster with

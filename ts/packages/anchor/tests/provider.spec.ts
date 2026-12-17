@@ -27,6 +27,7 @@ import {
   AnchorProvider,
   getDefaultComputeUnitLimitFromEstimate,
   ProviderError,
+  withDefaultResourceLimits,
 } from "../src/provider";
 import { ProgramError, translateError } from "../src/error";
 import { createWallet } from "../src/wallet";
@@ -778,6 +779,34 @@ describe("AnchorProvider", () => {
       expect(decompiled.version === 1 && decompiled.config).toEqual(
         DEFAULT_LIMITS
       );
+    });
+  });
+
+  describe("withDefaultResourceLimits", () => {
+    it("sets the limits a version 1 message leaves unset", () => {
+      const message = withDefaultResourceLimits(
+        transferMessageV1(randomAddress())
+      );
+      expect(message.version === 1 && message.config).toEqual({
+        computeUnitLimit: 200_000,
+        loadedAccountsDataSizeLimit: 64 * 1024 * 1024,
+      });
+    });
+
+    it("keeps the limits set on the message", () => {
+      const limits = {
+        computeUnitLimit: 50_000,
+        loadedAccountsDataSizeLimit: 10_000,
+      };
+      const message = withDefaultResourceLimits(
+        setTransactionMessageConfig(limits, transferMessageV1(randomAddress()))
+      );
+      expect(message.version === 1 && message.config).toEqual(limits);
+    });
+
+    it("returns other messages as is", () => {
+      const message = transferMessage(randomAddress());
+      expect(withDefaultResourceLimits(message)).toBe(message);
     });
   });
 

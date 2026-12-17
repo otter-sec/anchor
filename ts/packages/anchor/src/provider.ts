@@ -152,7 +152,11 @@ export default interface Provider {
   readonly opts?: ConfirmOptions;
   /**
    * Version of the transaction messages built by programs using this
-   * provider. Defaults to {@link DEFAULT_TRANSACTION_VERSION} when unset.
+   * provider. When unset, programs build version 0 messages: version 1
+   * messages are budgeted zero compute units and zero loaded account bytes
+   * unless their resource limits are set, which a provider has to do before
+   * sending them (see {@link withDefaultResourceLimits}). `AnchorProvider`
+   * does, and defaults to {@link DEFAULT_TRANSACTION_VERSION}.
    */
   readonly transactionVersion?: TransactionVersion;
 
@@ -871,9 +875,14 @@ const DEFAULT_COMPUTE_UNIT_LIMIT = 200_000;
 /**
  * Sets the resource limits a version 1 message leaves unset, or provisory
  * (zero), to 200,000 compute units and 64 MiB of loaded account data.
- * Version 1 messages are otherwise budgeted zero for both.
+ * Version 1 messages are otherwise budgeted zero for both. Other messages
+ * are returned as is.
+ *
+ * `AnchorProvider` applies it when it does not estimate the limits. Apply it
+ * to version 1 messages sent by other means, e.g. built with
+ * `.transactionMessage()` and sent with a wallet adapter.
  */
-function withDefaultResourceLimits<TMessage extends TransactionMessage>(
+export function withDefaultResourceLimits<TMessage extends TransactionMessage>(
   message: TMessage
 ): TMessage {
   if (message.version !== 1) {

@@ -51,7 +51,9 @@ describe("Transaction", () => {
   }
 
   it("builds a versioned message with the program instruction", () => {
-    const message = buildTxFn()({ accounts: { authority: authority.address } });
+    const message = buildTxFn({ transactionVersion: 1 } as Provider)({
+      accounts: { authority: authority.address },
+    });
     expect(message.version).toBe(1);
     expect(message.instructions).toHaveLength(1);
     expect(message.instructions[0].programAddress).toBe(programAddress);
@@ -79,6 +81,14 @@ describe("Transaction", () => {
     const message = buildTxFn(provider)({
       accounts: { authority: authority.address },
       transactionVersion: 0,
+    });
+    expect(message.version).toBe(0);
+  });
+
+  it("builds version 0 messages for a provider without a transaction version", () => {
+    // Such a provider may not set the resource limits version 1 needs.
+    const message = buildTxFn({} as Provider)({
+      accounts: { authority: authority.address },
     });
     expect(message.version).toBe(0);
   });

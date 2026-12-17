@@ -7,7 +7,7 @@ import {
   TransactionMessageWithSigners,
 } from "@solana/kit";
 import { Idl } from "../../idl.js";
-import Provider, { DEFAULT_TRANSACTION_VERSION } from "../../provider.js";
+import Provider from "../../provider.js";
 import { splitArgsAndCtx } from "../context.js";
 import { InstructionFn } from "./instruction.js";
 import {
@@ -28,10 +28,9 @@ export default class TransactionFactory {
       const [, ctx] = splitArgsAndCtx(idlIx, [...args]);
       return pipe(
         createTransactionMessage({
-          version:
-            ctx.transactionVersion ??
-            provider.transactionVersion ??
-            DEFAULT_TRANSACTION_VERSION,
+          // A provider that does not declare a version may not set the
+          // resource limits version 1 messages need, so it gets version 0.
+          version: ctx.transactionVersion ?? provider.transactionVersion ?? 0,
         }),
         (message) =>
           appendTransactionMessageInstructions(
@@ -54,13 +53,17 @@ export default class TransactionFactory {
  * A transaction message built by the transaction namespace: it carries the
  * instructions and any signers given in the context, but no fee payer or
  * lifetime. The provider adds both when sending; when signing manually,
- * set them before compiling.
+ * set them before compiling. Version 1 messages also need resource limits,
+ * as they are budgeted zero compute units and zero loaded account bytes
+ * otherwise: `AnchorProvider` sets them when sending, and
+ * `withDefaultResourceLimits` sets defaults when sending by other means.
  *
  * ```typescript
  * const message = await program.methods.increment().transactionMessage();
  * const transaction = await signTransactionMessageWithSigners(
  *   pipe(
  *     message,
+ *     (m) => withDefaultResourceLimits(m),
  *     (m) => setTransactionMessageFeePayerSigner(wallet, m),
  *     (m) => setTransactionMessageLifetimeUsingBlockhash(latestBlockhash, m)
  *   )

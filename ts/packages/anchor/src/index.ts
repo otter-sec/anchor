@@ -15,6 +15,7 @@ export {
   AnchorProvider,
   DEFAULT_TRANSACTION_VERSION,
   getDefaultComputeUnitLimitFromEstimate,
+  withDefaultResourceLimits,
   ProviderError,
   SimulateError,
 } from "./provider.js";

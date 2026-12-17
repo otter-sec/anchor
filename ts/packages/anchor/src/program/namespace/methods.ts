@@ -329,7 +329,7 @@ export class MethodsBuilder<
 
   /**
    * Set the version of the transaction message, overriding the provider's
-   * `transactionVersion`, which defaults to `1`.
+   * `transactionVersion`: `1` for `AnchorProvider` by default, else `0`.
    *
    * Version `1` messages cannot use address lookup tables and may not be
    * supported by every wallet; use `0` in those cases.
