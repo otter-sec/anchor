@@ -6,7 +6,9 @@ use {
     anchor_lang_error::{Error, ErrorCode},
     core::{
         alloc::Layout,
+        cmp::Ordering,
         fmt,
+        hash::{Hash, Hasher},
         mem::{size_of, ManuallyDrop, MaybeUninit},
         ops::{Deref, DerefMut, Range},
         ptr::{self, NonNull},
@@ -380,6 +382,27 @@ impl<T: PartialEq> PartialEq for Vec<T> {
 }
 
 impl<T: Eq> Eq for Vec<T> {}
+
+// Ordering and hashing delegate to the slice, as `std::vec::Vec` does, so a
+// `Vec` can key a `BTreeMap` / `BTreeSet` or `HashMap` / `HashSet` and hashes
+// like the equivalent slice.
+impl<T: PartialOrd> PartialOrd for Vec<T> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        self.as_slice().partial_cmp(other.as_slice())
+    }
+}
+
+impl<T: Ord> Ord for Vec<T> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.as_slice().cmp(other.as_slice())
+    }
+}
+
+impl<T: Hash> Hash for Vec<T> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.as_slice().hash(state);
+    }
+}
 
 impl<T> Deref for Vec<T> {
     type Target = [T];

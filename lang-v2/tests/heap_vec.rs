@@ -75,6 +75,51 @@ fn drops_initialized_values_after_growth_and_handles_zero_sized_elements() {
 }
 
 #[test]
+fn orders_and_hashes_like_std_vec() {
+    use std::{
+        collections::{hash_map::DefaultHasher, BTreeSet, HashSet},
+        hash::{Hash, Hasher},
+    };
+
+    fn hash_of<T: Hash + ?Sized>(value: &T) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        value.hash(&mut hasher);
+        hasher.finish()
+    }
+
+    let cases: [&[u8]; 5] = [b"", b"a", b"ab", b"b", b"\xff"];
+    for left in cases {
+        for right in cases {
+            assert_eq!(
+                Vec::from(left).cmp(&Vec::from(right)),
+                left.cmp(right),
+                "{left:?} vs {right:?}"
+            );
+            assert_eq!(
+                Vec::from(left).partial_cmp(&Vec::from(right)),
+                left.partial_cmp(right)
+            );
+        }
+        assert_eq!(hash_of(&Vec::from(left)), hash_of(&left.to_vec()));
+        assert_eq!(hash_of(&Vec::from(left)), hash_of(left));
+    }
+
+    // Partial orders stay partial: NaN compares as unordered.
+    assert_eq!(Vec::from([f64::NAN]).partial_cmp(&Vec::from([1.0])), None);
+
+    let set: BTreeSet<Vec<u8>> = [&b"b"[..], b"a", b"ab", b"a"]
+        .into_iter()
+        .map(Vec::from)
+        .collect();
+    let sorted: std::vec::Vec<&[u8]> = set.iter().map(|v| v.as_slice()).collect();
+    assert_eq!(sorted, [&b"a"[..], b"ab", b"b"]);
+
+    let hashed: HashSet<Vec<u8>> = [&b"x"[..], b"y", b"x"].into_iter().map(Vec::from).collect();
+    assert_eq!(hashed.len(), 2);
+    assert!(hashed.contains(&Vec::from(&b"y"[..])));
+}
+
+#[test]
 fn dedup_removes_only_consecutive_duplicates() {
     let mut values = Vec::from([1, 1, 2, 2, 1]);
     values.dedup();
