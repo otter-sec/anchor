@@ -4406,6 +4406,10 @@ fn gen_declare_program_events(idl: &serde_json::Value) -> syn::Result<TokenStrea
                         result
                     }
                 }
+
+                impl<'ix> #ident<'ix> {
+                    #bounded_methods
+                }
             }
         } else {
             quote! {
