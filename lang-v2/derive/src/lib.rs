@@ -4407,6 +4407,12 @@ fn gen_declare_program_events(idl: &serde_json::Value) -> syn::Result<TokenStrea
                     }
                 }
 
+                #[cfg(not(any(target_os = "solana", target_arch = "bpf")))]
+                impl #ident {
+                    #bounded_methods
+                }
+
+                #[cfg(any(target_os = "solana", target_arch = "bpf"))]
                 impl<'ix> #ident<'ix> {
                     #bounded_methods
                 }

@@ -22,6 +22,7 @@ The minor version will be incremented upon a breaking change and the patch versi
 - Anchor v2 `Vec` implements `PartialOrd`, `Ord`, and `Hash`, so `declare_program!` compiles `bytes` keys of `BTreeMap` / `BTreeSet` ([#5438](https://github.com/otter-sec/anchor/pull/5438)).
 - lang-v2: Remove obsolete serialized-size estimation and restore growable CPI/event buffers ([#5458](https://github.com/otter-sec/anchor/pull/5458)).
 - lang-v2: Restore infallible `emit!`/`emit_cpi!` serialization and remove caller-storage macro forms ([#5459](https://github.com/otter-sec/anchor/pull/5459)).
+- lang-v2: Generate event helpers for dynamic `declare_program!` events and recognize `anchor_lang::Vec` in `InitSpace` ([#5460](https://github.com/otter-sec/anchor/pull/5460)).
 
 ### Breaking
 
