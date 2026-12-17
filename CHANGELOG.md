@@ -16,6 +16,8 @@ The minor version will be incremented upon a breaking change and the patch versi
 
 ### Fixes
 
+- lang-v2: Restore v1-style boxed account wrappers under `compat` for migration support ([#5442](https://github.com/otter-sec/anchor/pull/5442)).
+
 ### Breaking
 
 - Anchor v2 removes `AccountLoader` and moves `AccountCursor` to the hidden macro support namespace.
