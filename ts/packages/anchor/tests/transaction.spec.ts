@@ -93,6 +93,42 @@ describe("Transaction", () => {
     expect(message.version).toBe(0);
   });
 
+  describe("compute budget instructions", () => {
+    const computeUnitPriceIx: Instruction = {
+      programAddress: address("ComputeBudget111111111111111111111111111111"),
+      accounts: [],
+      // SetComputeUnitPrice(1 micro-lamport).
+      data: new Uint8Array([3, 1, 0, 0, 0, 0, 0, 0, 0]),
+    };
+
+    it("falls back to version 0 from the provider's version 1", () => {
+      const message = buildTxFn({ transactionVersion: 1 } as Provider)({
+        accounts: { authority: authority.address },
+        preInstructions: [computeUnitPriceIx],
+      });
+      expect(message.version).toBe(0);
+      expect(message.instructions[0]).toMatchObject(computeUnitPriceIx);
+    });
+
+    it("keeps another version requested by the provider", () => {
+      const message = buildTxFn({ transactionVersion: "legacy" } as Provider)({
+        accounts: { authority: authority.address },
+        postInstructions: [computeUnitPriceIx],
+      });
+      expect(message.version).toBe("legacy");
+    });
+
+    it("throws when version 1 is requested for the call", () => {
+      expect(() =>
+        buildTxFn({ transactionVersion: 1 } as Provider)({
+          accounts: { authority: authority.address },
+          preInstructions: [computeUnitPriceIx],
+          transactionVersion: 1,
+        })
+      ).toThrow(/ignore compute budget instructions/);
+    });
+  });
+
   it("adds pre instructions before the method instruction", () => {
     const message = buildTxFn()({
       accounts: { authority: authority.address },

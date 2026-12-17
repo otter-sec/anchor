@@ -328,6 +328,10 @@ export class AnchorProvider implements Provider {
    * bytes unless their config says otherwise, get 200,000 compute units and
    * 64 MiB of loaded account data.
    *
+   * Version 1 messages ignore compute budget instructions, so a warning is
+   * logged when sending one that carries any: set their limits, priority fee
+   * and heap size in the message config instead.
+   *
    * @param message The transaction message to send.
    * @param signers Signers needed on top of those attached to the message.
    * @param opts    Transaction confirmation options.
@@ -542,6 +546,15 @@ export class AnchorProvider implements Provider {
     message: TransactionMessage,
     extraSigners: TransactionSigner[]
   ): PreparedMessage {
+    if (message.version === 1 && hasComputeBudgetInstructions(message)) {
+      console.warn(
+        "Version 1 transaction messages ignore compute budget instructions: " +
+          "their compute unit limit, price, heap size and loaded account data " +
+          "size requests have no effect. Set them in the message config " +
+          "(see Kit's `setTransactionMessageConfig`) or send a version 0 " +
+          "message instead."
+      );
+    }
     const withFeePayer = hasFeePayer(message)
       ? message
       : setTransactionMessageFeePayer(this.wallet.address, message);
@@ -871,6 +884,19 @@ export function getDefaultComputeUnitLimitFromEstimate(
 }
 
 const DEFAULT_COMPUTE_UNIT_LIMIT = 200_000;
+
+/** The compute budget program, whose instructions version 1 messages ignore. */
+export const COMPUTE_BUDGET_PROGRAM_ADDRESS =
+  "ComputeBudget111111111111111111111111111111" as Address;
+
+/** Whether the message carries compute budget program instructions. */
+export function hasComputeBudgetInstructions(
+  message: Pick<TransactionMessage, "instructions">
+): boolean {
+  return message.instructions.some(
+    (ix) => ix.programAddress === COMPUTE_BUDGET_PROGRAM_ADDRESS
+  );
+}
 
 /**
  * Sets the resource limits a version 1 message leaves unset, or provisory

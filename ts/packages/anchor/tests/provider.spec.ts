@@ -717,6 +717,36 @@ describe("AnchorProvider", () => {
       expect(sentConfig(requests)?.computeUnitLimit).toBe(200_000);
     });
 
+    it("warns when a version 1 message carries compute budget instructions", async () => {
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const { provider, wallet } = mockProvider(confirmingResponders());
+        await provider.sendAndConfirm(
+          appendTransactionMessageInstructions(
+            [
+              {
+                programAddress: address(
+                  "ComputeBudget111111111111111111111111111111"
+                ),
+                accounts: [],
+                data: new Uint8Array([3, 1, 0, 0, 0, 0, 0, 0, 0]),
+              },
+            ],
+            transferMessageV1(wallet.address)
+          )
+        );
+        expect(warn).toHaveBeenCalledWith(
+          expect.stringContaining("ignore compute budget instructions")
+        );
+
+        warn.mockClear();
+        await provider.sendAndConfirm(transferMessageV1(wallet.address));
+        expect(warn).not.toHaveBeenCalled();
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
     it("uses the runtime defaults without simulating when preflight is skipped", async () => {
       const { provider, wallet, requests } = mockProvider(
         confirmingResponders()

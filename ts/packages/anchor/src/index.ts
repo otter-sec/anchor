@@ -16,6 +16,8 @@ export {
   DEFAULT_TRANSACTION_VERSION,
   getDefaultComputeUnitLimitFromEstimate,
   withDefaultResourceLimits,
+  hasComputeBudgetInstructions,
+  COMPUTE_BUDGET_PROGRAM_ADDRESS,
   ProviderError,
   SimulateError,
 } from "./provider.js";

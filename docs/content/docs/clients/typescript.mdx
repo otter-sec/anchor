@@ -385,6 +385,14 @@ Programs whose provider does not declare a `transactionVersion`, such as a
 custom `Provider` implementation, build version 0 messages, as only a provider
 setting their resource limits can send version 1 ones.
 
+Version 1 messages ignore compute budget instructions: a priority fee, heap
+size or limit requested through them has no effect. Instructions using the
+compute budget program, e.g. passed to `.preInstructions()`, are therefore built
+into a version 0 message unless version 1 is requested for the call, which
+throws. `AnchorProvider` logs a warning when sending a version 1 message
+carrying any. For version 1, set them in the message config instead with Kit's
+`setTransactionMessageConfig`.
+
 Wallet adapters reject unsupported versions with a `WalletSignTransactionError`
 before the wallet is asked to sign. Version 1 also needs a cluster with
 SIMD-0385 active, so a local validator must run Agave 4.2 or later.
