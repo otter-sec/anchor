@@ -16,6 +16,8 @@ The minor version will be incremented upon a breaking change and the patch versi
 
 ### Fixes
 
+- lang-v2: Restore infallible `emit!`/`emit_cpi!` serialization and remove caller-storage macro forms ([#5444](https://github.com/otter-sec/anchor/pull/5444)).
+
 ### Breaking
 
 - Anchor v2 removes `AccountLoader` and moves `AccountCursor` to the hidden macro support namespace.

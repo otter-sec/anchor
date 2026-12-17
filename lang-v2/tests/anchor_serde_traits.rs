@@ -102,13 +102,12 @@ fn dynamic_event_writes_into_caller_storage_fallibly() {
     assert_eq!(&short[1..], owned.as_slice());
 }
 
-fn emit_uploaded(event: Uploaded, storage: &mut AnchorVec<u8>) -> anchor_lang::Result<()> {
-    anchor_lang::emit!(event, storage);
-    Ok(())
+fn emit_uploaded(event: Uploaded) {
+    anchor_lang::emit!(event);
 }
 
 #[test]
-fn emit_macro_accepts_caller_storage_for_unbounded_events() {
+fn emit_macro_is_infallible_for_unbounded_events() {
     let event = || Uploaded {
         sender: Address::new_from_array([7; 32]),
         len: 3,
@@ -116,13 +115,7 @@ fn emit_macro_accepts_caller_storage_for_unbounded_events() {
         tags: vec![1, 2, 3],
     };
 
-    let mut exact = AnchorVec::with_capacity(55);
-    emit_uploaded(event(), &mut exact).expect("caller storage fits the event");
-    assert_eq!(exact.as_slice(), event().data().as_slice());
-
-    let mut short = AnchorVec::with_capacity(54);
-    emit_uploaded(event(), &mut short).expect("caller storage can grow");
-    assert_eq!(short.as_slice(), event().data().as_slice());
+    emit_uploaded(event());
 }
 
 #[test]
