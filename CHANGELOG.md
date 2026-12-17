@@ -13,8 +13,13 @@ The minor version will be incremented upon a breaking change and the patch versi
 ### Features
 
 - `declare_program!` exposes nested account groups through `accounts::nested` and `cpi::accounts::nested`.
+- Anchor v2 `Vec` converts from `std::vec::Vec` without copying and compares with slices, arrays, and `std::vec::Vec` ([#5438](https://github.com/otter-sec/anchor/pull/5438)).
+- Anchor v2 `Vec` adds `insert`, `try_insert`, `remove`, `retain`, and `retain_mut` ([#5438](https://github.com/otter-sec/anchor/pull/5438)).
+- Anchor v2 `Vec` starts growth at a minimum capacity like `std::vec::Vec`, avoiding dead copies on the SBF bump heap ([#5438](https://github.com/otter-sec/anchor/pull/5438)).
 
 ### Fixes
+
+- Anchor v2 `Vec` implements `PartialOrd`, `Ord`, and `Hash`, so `declare_program!` compiles `bytes` keys of `BTreeMap` / `BTreeSet` ([#5438](https://github.com/otter-sec/anchor/pull/5438)).
 
 ### Breaking
 

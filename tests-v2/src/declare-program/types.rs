@@ -94,6 +94,26 @@ fn declared_btree_collections_keep_their_generic_args() {
 }
 
 #[test]
+fn declared_btree_collections_accept_bytes_keys() {
+    let key = |bytes: &[u8]| anchor_lang::Vec::from(bytes);
+    let declared = weird_types::ByteCollections {
+        map: [(key(b"b"), 2u8), (key(b"a"), 1)].into_iter().collect(),
+        set: [key(b"ab"), key(b"a")].into_iter().collect(),
+    };
+    let map: std::collections::BTreeMap<std::vec::Vec<u8>, u8> =
+        [(b"a".to_vec(), 1), (b"b".to_vec(), 2)]
+            .into_iter()
+            .collect();
+    let set: std::collections::BTreeSet<std::vec::Vec<u8>> =
+        [b"a".to_vec(), b"ab".to_vec()].into_iter().collect();
+    let bytes =
+        anchor_lang::wincode::config::serialize(&declared, anchor_lang::BORSH_CONFIG).unwrap();
+    let expected =
+        anchor_lang::wincode::config::serialize(&(map, set), anchor_lang::BORSH_CONFIG).unwrap();
+    assert_eq!(bytes, expected);
+}
+
+#[test]
 fn declared_weird_type_docs_and_repr_metadata_compile() {
     fn assert_pod<T: anchor_lang::bytemuck::Pod>() {}
 
