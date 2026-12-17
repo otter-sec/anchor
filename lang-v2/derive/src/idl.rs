@@ -244,7 +244,6 @@ impl<'a> TypeLowerer<'a> {
                             "kind": "const",
                             "value": self.lower_const_generic_value(expr),
                         })),
-                        syn::GenericArgument::Lifetime(_) => {}
                         unsupported => panic!(
                             "unsupported generic argument in IDL type `{}`: {}",
                             segment.ident,
