@@ -5292,7 +5292,7 @@ fn declare_idl_type_to_tokens_for_target(
             )?;
             return Ok(if borrowed {
                 quote! {
-                    anchor_lang::Vec<(#key, #value)>
+                    anchor_lang::__alloc::collections::BTreeMap<#key, #value>
                 }
             } else {
                 quote! { anchor_lang::__idl::collections::BTreeMap<#key, #value> }
@@ -5315,7 +5315,7 @@ fn declare_idl_type_to_tokens_for_target(
             )?;
             return Ok(if borrowed {
                 quote! {
-                    anchor_lang::Vec<#element>
+                    anchor_lang::__alloc::collections::BTreeSet<#element>
                 }
             } else {
                 quote! { anchor_lang::__idl::collections::BTreeSet<#element> }

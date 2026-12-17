@@ -16,6 +16,8 @@ The minor version will be incremented upon a breaking change and the patch versi
 
 ### Fixes
 
+- lang-v2: Preserve `BTreeMap`/`BTreeSet` uniqueness and ordering in target-side `declare_program!` types ([#5441](https://github.com/otter-sec/anchor/pull/5441)).
+
 ### Breaking
 
 - Anchor v2 removes `AccountLoader` and moves `AccountCursor` to the hidden macro support namespace.
