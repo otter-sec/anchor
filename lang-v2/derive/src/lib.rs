@@ -7645,27 +7645,6 @@ fn diagnose_non_pod_event_field(ty: &Type, field_name: &str) -> Option<String> {
 // emit!
 // ---------------------------------------------------------------------------
 
-struct EmitInput {
-    event: Expr,
-    storage: Option<Expr>,
-}
-
-impl Parse for EmitInput {
-    fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
-        let event = input.parse()?;
-        let storage = if input.is_empty() {
-            None
-        } else {
-            input.parse::<Token![,]>()?;
-            Some(input.parse()?)
-        };
-        if !input.is_empty() {
-            return Err(input.error("expected `event` or `event, &mut storage`"));
-        }
-        Ok(Self { event, storage })
-    }
-}
-
 /// Logs an event that can be subscribed to by clients.
 ///
 /// Uses the `sol_log_data` syscall which emits a `Program data: <Base64>` log.
@@ -7677,24 +7656,11 @@ impl Parse for EmitInput {
 /// ```
 #[proc_macro]
 pub fn emit(input: TokenStream) -> TokenStream {
-    let EmitInput { event, storage } = parse_macro_input!(input as EmitInput);
-    let body = match storage {
-        Some(storage) => quote! {
-            let __event = &#event;
-            let __event_data = #storage;
-            __event_data.clear();
-            anchor_lang::Event::try_write_data(__event, __event_data)?;
-            anchor_lang::sol_log_data(&[__event_data.as_slice()]);
-        },
-        None => quote! {
-            let __event = &#event;
-            __event.__anchor_with_event_data(|__event_data| {
-                anchor_lang::sol_log_data(&[__event_data]);
-                Ok(())
-            })?;
-        },
-    };
-    TokenStream::from(quote! {{ #body }})
+    let event = parse_macro_input!(input as Expr);
+    TokenStream::from(quote! {{
+        let __event_data = anchor_lang::Event::data(&#event);
+        anchor_lang::sol_log_data(&[__event_data.as_slice()]);
+    }})
 }
 
 /// Emits an event via self-CPI so indexers can recover it from instruction data
@@ -7702,7 +7668,7 @@ pub fn emit(input: TokenStream) -> TokenStream {
 /// and a local handler variable named `ctx`, matching Anchor v1.
 #[proc_macro]
 pub fn emit_cpi(input: TokenStream) -> TokenStream {
-    let EmitInput { event, storage } = parse_macro_input!(input as EmitInput);
+    let event = parse_macro_input!(input as Expr);
     let invoke = quote! {
         let __event_authority_bump = [ctx.bumps.event_authority];
         let __event_authority_seeds: &[&[u8]] =
@@ -7715,28 +7681,15 @@ pub fn emit_cpi(input: TokenStream) -> TokenStream {
         );
         __event_cpi_context.invoke(__ix_data)
     };
-    let serialize_and_invoke = match storage {
-        Some(storage) => quote! {
-            let __event = &#event;
-            let __event_data = #storage;
-            __event_data.clear();
-            let __event_result = (|| {
-                __event_data
-                    .try_extend_from_slice(anchor_lang::event::EVENT_IX_TAG_LE)
-                    .map_err(|_| anchor_lang::Error::InvalidInstructionData)?;
-                anchor_lang::Event::try_write_data(__event, __event_data)
-            })();
-            if __event_result.is_err() {
-                __event_data.clear();
-            }
-            __event_result?;
-            let __ix_data = __event_data.as_slice();
-            #invoke?;
-        },
-        None => quote! {
-            let __event = &#event;
-            __event.__anchor_with_event_cpi_data(|__ix_data| { #invoke })?;
-        },
+    let serialize_and_invoke = quote! {
+        let __event_data = anchor_lang::Event::data(&#event);
+        let mut __ix_data = anchor_lang::Vec::with_capacity(
+            anchor_lang::event::EVENT_IX_TAG_LE.len() + __event_data.len(),
+        );
+        __ix_data.extend_from_slice(anchor_lang::event::EVENT_IX_TAG_LE);
+        __ix_data.extend_from_slice(__event_data.as_slice());
+        let __ix_data = __ix_data.as_slice();
+        #invoke?;
     };
     TokenStream::from(quote! {
         {
