@@ -193,6 +193,147 @@ fn converts_from_std_vec_without_reallocating() {
 }
 
 #[test]
+fn inserts_and_removes_at_any_index() {
+    let mut values = Vec::new();
+    values.insert(0, 2);
+    values.insert(0, 0);
+    values.insert(1, 1);
+    values.insert(3, 3);
+    assert_eq!(&*values, &[0, 1, 2, 3]);
+
+    // Inserting at capacity grows the buffer.
+    let mut full = Vec::with_capacity(2);
+    full.extend_from_slice(&[1, 3]);
+    full.insert(1, 2);
+    assert_eq!(&*full, &[1, 2, 3]);
+    assert!(full.try_insert(3, 4).is_ok());
+    assert_eq!(&*full, &[1, 2, 3, 4]);
+
+    assert_eq!(values.remove(1), 1);
+    assert_eq!(values.remove(2), 3);
+    assert_eq!(values.remove(0), 0);
+    assert_eq!(&*values, &[2]);
+    assert_eq!(values.remove(0), 2);
+    assert!(values.is_empty());
+
+    // Zero-sized elements shift no bytes but still count.
+    let mut units = Vec::from([(), ()]);
+    units.insert(1, ());
+    units.remove(0);
+    assert_eq!(units.len(), 2);
+}
+
+#[test]
+fn try_insert_returns_the_value_and_keeps_the_vector_when_allocation_fails() {
+    // A zero-sized vector at the maximum length cannot grow by one more.
+    let mut units = Vec::<()>::new();
+    // SAFETY: zero-sized elements need no initialization or storage.
+    unsafe { units.set_len(usize::MAX) };
+    assert_eq!(units.try_insert(0, ()), Err(()));
+    assert_eq!(units.len(), usize::MAX);
+    // SAFETY: shrinking to zero excludes elements that need no drop.
+    unsafe { units.set_len(0) };
+}
+
+#[test]
+#[should_panic(expected = "insertion index (is 2) should be <= len (is 1)")]
+fn insert_past_len_panics() {
+    Vec::from([1]).insert(2, 0);
+}
+
+#[test]
+#[should_panic(expected = "removal index (is 1) should be < len (is 1)")]
+fn remove_past_end_panics() {
+    Vec::from([1]).remove(1);
+}
+
+#[test]
+fn insert_and_remove_move_owned_values_without_extra_drops() {
+    struct CountDrop<'a>(u8, &'a Cell<usize>);
+
+    impl Drop for CountDrop<'_> {
+        fn drop(&mut self) {
+            self.1.set(self.1.get() + 1);
+        }
+    }
+
+    let drops = Cell::new(0);
+    let mut values = Vec::new();
+    for id in [0, 2] {
+        values.push(CountDrop(id, &drops));
+    }
+    values.insert(1, CountDrop(1, &drops));
+    let removed = values.remove(0);
+    assert_eq!(removed.0, 0);
+    assert_eq!(drops.get(), 0);
+    drop(removed);
+    assert_eq!(drops.get(), 1);
+    assert_eq!(
+        values.iter().map(|v| v.0).collect::<std::vec::Vec<_>>(),
+        [1, 2]
+    );
+    drop(values);
+    assert_eq!(drops.get(), 3);
+}
+
+#[test]
+fn retain_keeps_order_and_drops_the_rest_once() {
+    struct CountDrop<'a>(u8, &'a Cell<usize>);
+
+    impl Drop for CountDrop<'_> {
+        fn drop(&mut self) {
+            self.1.set(self.1.get() + 1);
+        }
+    }
+
+    let drops = Cell::new(0);
+    let mut values: Vec<_> = (0..8).map(|id| CountDrop(id, &drops)).collect();
+    values.retain(|value| value.0 % 3 != 0);
+    assert_eq!(
+        values.iter().map(|v| v.0).collect::<std::vec::Vec<_>>(),
+        [1, 2, 4, 5, 7]
+    );
+    assert_eq!(drops.get(), 3);
+    drop(values);
+    assert_eq!(drops.get(), 8);
+
+    let mut numbers = Vec::from([1, 2, 3, 4, 5]);
+    numbers.retain_mut(|n| {
+        *n *= 10;
+        *n > 20
+    });
+    assert_eq!(&*numbers, &[30, 40, 50]);
+
+    numbers.retain(|_| false);
+    assert!(numbers.is_empty());
+}
+
+#[test]
+fn retain_panicking_predicate_drops_every_element_once() {
+    struct CountDrop<'a>(u8, &'a Cell<usize>);
+
+    impl Drop for CountDrop<'_> {
+        fn drop(&mut self) {
+            self.1.set(self.1.get() + 1);
+        }
+    }
+
+    let drops = Cell::new(0);
+    let mut values: Vec<_> = (0..5).map(|id| CountDrop(id, &drops)).collect();
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        values.retain(|value| {
+            assert!(value.0 != 3, "predicate panicked");
+            value.0 % 2 == 0
+        });
+    }));
+    assert!(result.is_err());
+    assert_eq!(drops.get(), 0);
+    assert_eq!(values.len(), 5);
+    drop(values);
+    assert_eq!(drops.get(), 5);
+}
+
+#[test]
 fn dedup_removes_only_consecutive_duplicates() {
     let mut values = Vec::from([1, 1, 2, 2, 1]);
     values.dedup();

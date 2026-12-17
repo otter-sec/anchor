@@ -252,6 +252,88 @@ impl<T> Vec<T> {
         Ok(())
     }
 
+    /// Inserts `value` at `index`, shifting later elements right.
+    ///
+    /// # Panics
+    /// Panics if `index > len` or the allocation fails.
+    pub fn insert(&mut self, index: usize, value: T) {
+        assert!(
+            self.try_insert(index, value).is_ok(),
+            "vector allocation failed"
+        );
+    }
+
+    /// Inserts `value` at `index`, shifting later elements right, or returns
+    /// it if the allocation fails.
+    ///
+    /// # Panics
+    /// Panics if `index > len`.
+    pub fn try_insert(&mut self, index: usize, value: T) -> Result<(), T> {
+        let len = self.len;
+        assert!(
+            index <= len,
+            "insertion index (is {index}) should be <= len (is {len})"
+        );
+        if self.try_reserve(1).is_err() {
+            return Err(value);
+        }
+        // SAFETY: capacity exceeds len, so shifting the len - index elements
+        // after index by one slot stays in bounds, and the vacated slot at
+        // index is then written. No code that can panic runs in between.
+        unsafe {
+            let slot = self.allocation.ptr.as_ptr().add(index);
+            ptr::copy(slot, slot.add(1), len - index);
+            slot.write(value);
+        }
+        self.len = len + 1;
+        Ok(())
+    }
+
+    /// Removes and returns the element at `index`, shifting later elements
+    /// left.
+    ///
+    /// # Panics
+    /// Panics if `index >= len`.
+    pub fn remove(&mut self, index: usize) -> T {
+        let len = self.len;
+        assert!(
+            index < len,
+            "removal index (is {index}) should be < len (is {len})"
+        );
+        // SAFETY: the element at index is initialized and read out once, then
+        // the len - index - 1 elements after it shift over its slot before len
+        // shrinks. No code that can panic runs in between.
+        let value = unsafe {
+            let slot = self.allocation.ptr.as_ptr().add(index);
+            let value = slot.read();
+            ptr::copy(slot.add(1), slot, len - index - 1);
+            value
+        };
+        self.len = len - 1;
+        value
+    }
+
+    /// Keeps only the elements for which `keep` returns `true`, preserving
+    /// their order, and drops the others.
+    ///
+    /// If `keep` panics, the vector still holds every element, possibly
+    /// reordered.
+    pub fn retain<F: FnMut(&T) -> bool>(&mut self, mut keep: F) {
+        self.retain_mut(|value| keep(value));
+    }
+
+    /// Like [`Self::retain`], but `keep` may mutate the elements.
+    pub fn retain_mut<F: FnMut(&mut T) -> bool>(&mut self, mut keep: F) {
+        let mut kept = 0;
+        for index in 0..self.len {
+            if keep(&mut self[index]) {
+                self.swap(kept, index);
+                kept += 1;
+            }
+        }
+        self.truncate(kept);
+    }
+
     pub fn pop(&mut self) -> Option<T> {
         self.len = self.len.checked_sub(1)?;
         // SAFETY: the slot at the new len was initialized and is now removed.
