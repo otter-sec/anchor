@@ -927,6 +927,67 @@ describe("AnchorProvider", () => {
   });
 
   describe("sendAll", () => {
+    function decodedConfig(request: { method: string; params: unknown[] }) {
+      const decompiled = decompileTransactionMessage(
+        decodeWireTransaction(request).message
+      );
+      return decompiled.version === 1 ? decompiled.config : undefined;
+    }
+
+    it("sends a message depending on an earlier one of the batch", async () => {
+      // The second message cannot be simulated before the first lands, e.g.
+      // because it uses an account the first creates.
+      let simulations = 0;
+      const { provider, wallet, requests } = mockProvider({
+        ...confirmingResponders(),
+        simulateTransaction: () =>
+          ++simulations === 1
+            ? simulationResponse({ loadedAccountsDataSize: 4096 })
+            : simulationResponse({
+                err: "AccountNotFound",
+                loadedAccountsDataSize: 0,
+              }),
+      });
+
+      const signatures = await provider.sendAll([
+        { message: transferMessageV1(wallet.address) },
+        { message: transferMessageV1(wallet.address) },
+      ]);
+
+      expect(signatures).toHaveLength(2);
+      const sent = requests.filter((r) => r.method === "sendTransaction");
+      expect(sent).toHaveLength(2);
+      expect(decodedConfig(sent[0])).toEqual({
+        computeUnitLimit: 450,
+        loadedAccountsDataSizeLimit: 4096 + 512 * 1024,
+      });
+      // The default limits, with its own preflight left to catch failures.
+      expect(decodedConfig(sent[1])).toEqual({
+        computeUnitLimit: 200_000,
+        loadedAccountsDataSizeLimit: 64 * 1024 * 1024,
+      });
+      expect((sent[1].params[1] as any).skipPreflight).toBeUndefined();
+    });
+
+    it("sends nothing when the first message fails to simulate", async () => {
+      const { provider, wallet, requests } = mockProvider({
+        ...confirmingResponders(),
+        simulateTransaction: () =>
+          simulationResponse({
+            err: { InstructionError: [0, { Custom: 6000 }] },
+            loadedAccountsDataSize: 4096,
+          }),
+      });
+
+      await expect(
+        provider.sendAll([
+          { message: transferMessageV1(wallet.address) },
+          { message: transferMessageV1(wallet.address) },
+        ])
+      ).rejects.toThrow(ProviderError);
+      expect(requests.map((r) => r.method)).not.toContain("sendTransaction");
+    });
+
     it("signs the whole batch with the wallet in a single request", async () => {
       const { wallet, signTransactions } = spiedWallet();
       const { provider, requests } = mockProvider(confirmingResponders(), {

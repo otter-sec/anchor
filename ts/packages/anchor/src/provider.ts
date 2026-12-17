@@ -432,6 +432,13 @@ export class AnchorProvider implements Provider {
    * a message invalidates their signatures. Resource limits are completed as
    * in `sendAndConfirm`.
    *
+   * Every message is simulated before any is sent. A message other than the
+   * first may depend on an earlier one of the batch, e.g. use an account it
+   * creates, and fail to simulate until that one lands: such a message gets
+   * the default limits of {@link withDefaultResourceLimits} instead, and its
+   * own preflight reports any failure when it is sent. A failure to simulate
+   * the first message is reported, and nothing is sent.
+   *
    * @param messages Transaction messages, each with its extra signers.
    * @param opts     Transaction confirmation options.
    */
@@ -444,11 +451,12 @@ export class AnchorProvider implements Provider {
     let lifetime: BlockhashLifetime | undefined;
 
     const pending: (Transaction & TransactionWithLifetime)[] = [];
-    for (const { message, signers } of messages) {
+    for (const [index, { message, signers }] of messages.entries()) {
       const prepared = await this.#withResourceLimits(
         this.#prepare(message, signers ?? []),
         opts,
-        commitment
+        commitment,
+        { defaultOnSimulationFailure: index > 0 }
       );
       let withLifetime: PreparedMessage["message"] &
         TransactionMessageWithLifetime;
@@ -600,12 +608,15 @@ export class AnchorProvider implements Provider {
    * Completes the resource limits a message leaves unset by simulating it,
    * unless estimation is disabled or preflight is skipped, so that failing
    * transactions can still be sent. A failed simulation is reported like a
-   * failed preflight, with the program logs.
+   * failed preflight, with the program logs, unless
+   * `defaultOnSimulationFailure` is set, in which case the message gets the
+   * default limits of {@link withDefaultResourceLimits} instead.
    */
   async #withResourceLimits(
     prepared: PreparedMessage,
     opts: ConfirmOptions,
-    commitment: Commitment
+    commitment: Commitment,
+    { defaultOnSimulationFailure = false } = {}
   ): Promise<PreparedMessage> {
     if (opts.skipPreflight || opts.estimateResourceLimits === false) {
       return {
@@ -657,6 +668,12 @@ export class AnchorProvider implements Provider {
           SOLANA_ERROR__TRANSACTION__FAILED_WHEN_SIMULATING_TO_ESTIMATE_RESOURCE_LIMITS
         )
       ) {
+        if (defaultOnSimulationFailure) {
+          return {
+            ...prepared,
+            message: withDefaultResourceLimits(prepared.message),
+          };
+        }
         const message =
           err.cause instanceof Error
             ? `${err.message}: ${err.cause.message}`

@@ -362,6 +362,11 @@ left unset, so `AnchorProvider` gives them the runtime's version 0 defaults, as
 does `provider.simulate`: 200,000 compute units per instruction, up to
 1,400,000, and 64 MiB of loaded account data.
 
+`provider.sendAll` simulates every message before sending any. When a message
+other than the first fails to simulate, e.g. because it uses an account an
+earlier message of the batch creates, it gets these defaults instead and its own
+preflight reports any failure when it is sent.
+
 Messages sent without `AnchorProvider`, e.g. built with `.transactionMessage()`
 and sent with a wallet adapter, need their limits set too when they are version
 1. `withDefaultResourceLimits` sets the defaults above:
