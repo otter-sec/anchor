@@ -56,6 +56,12 @@ pub struct CompoundArrayLengths {
     pub subtractive: [u64; limits::SUB_N - 1],
 }
 
+#[derive(InitSpace)]
+pub struct AnchorVecSpace {
+    #[max_len(limits::ITEMS)]
+    pub items: anchor_lang::Vec<u8>,
+}
+
 #[program]
 pub mod init_space_usability {
     use super::*;
@@ -68,6 +74,7 @@ pub mod init_space_usability {
         require_space::<Image>(12)?;
         require_space::<PointCloud>(32)?;
         require_space::<CompoundArrayLengths>(80)?;
+        require_space::<AnchorVecSpace>(8)?;
         Ok(())
     }
 
