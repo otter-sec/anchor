@@ -16,6 +16,12 @@ The minor version will be incremented upon a breaking change and the patch versi
 
 ### Fixes
 
+- ts-v2: Build version 0 messages for providers that do not declare a `transactionVersion`, as only a provider setting their resource limits can send version 1 messages. Export `withDefaultResourceLimits` for version 1 messages sent by other means ([#5437](https://github.com/otter-sec/anchor/pull/5437)).
+- ts-v2: Build version 0 messages when instructions use the compute budget program, which version 1 messages ignore, unless version 1 is requested for the call, which throws. `AnchorProvider` warns when sending a version 1 message carrying compute budget instructions ([#5437](https://github.com/otter-sec/anchor/pull/5437)).
+- ts-v2: Add 512 KiB of headroom to estimated loaded accounts data size limits, configurable with `getLoadedAccountsDataSizeLimitFromEstimate`, so that wallet-added instructions such as transaction guards fit ([#5437](https://github.com/otter-sec/anchor/pull/5437)).
+- ts-v2: Default version 1 messages whose limits are not estimated to 200,000 compute units per instruction, up to 1,400,000, like version 0, instead of 200,000 in total ([#5437](https://github.com/otter-sec/anchor/pull/5437)).
+- ts-v2: Let `sendAll` send messages depending on earlier ones of the batch: a message other than the first that fails to simulate gets the default limits instead of failing the batch ([#5437](https://github.com/otter-sec/anchor/pull/5437)).
+
 ### Breaking
 
 - Anchor v2 removes `AccountLoader` and moves `AccountCursor` to the hidden macro support namespace.

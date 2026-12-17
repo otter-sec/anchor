@@ -26,7 +26,9 @@ import {
 import {
   AnchorProvider,
   getDefaultComputeUnitLimitFromEstimate,
+  getDefaultLoadedAccountsDataSizeLimitFromEstimate,
   ProviderError,
+  withDefaultResourceLimits,
 } from "../src/provider";
 import { ProgramError, translateError } from "../src/error";
 import { createWallet } from "../src/wallet";
@@ -533,10 +535,11 @@ describe("AnchorProvider", () => {
         replaceRecentBlockhash: true,
         sigVerify: false,
       });
-      // 150 consumed units, plus the 300 unit minimum headroom.
+      // 150 consumed units, plus the 300 unit minimum headroom, and 4096
+      // loaded bytes, plus the 512 KiB headroom.
       expect(sentConfig(requests)).toEqual({
         computeUnitLimit: 450,
-        loadedAccountsDataSizeLimit: 4096,
+        loadedAccountsDataSizeLimit: 4096 + 512 * 1024,
       });
       const send = requests.find((r) => r.method === "sendTransaction")!;
       expect((send.params[1] as any).skipPreflight).toBeUndefined();
@@ -611,8 +614,42 @@ describe("AnchorProvider", () => {
       ).toHaveLength(2);
       expect(sentConfig(requests)).toEqual({
         computeUnitLimit: 450,
-        loadedAccountsDataSizeLimit: 4096,
+        loadedAccountsDataSizeLimit: 4096 + 512 * 1024,
       });
+    });
+
+    it("maps loaded account data estimates with the provider's getLoadedAccountsDataSizeLimitFromEstimate", async () => {
+      const { provider, wallet, requests } = mockProvider(
+        {
+          ...confirmingResponders(),
+          simulateTransaction: () =>
+            simulationResponse({ loadedAccountsDataSize: 4096 }),
+        },
+        { opts: { getLoadedAccountsDataSizeLimitFromEstimate: (b) => b * 2 } }
+      );
+
+      await provider.sendAndConfirm(transferMessageV1(wallet.address));
+
+      expect(sentConfig(requests)?.loadedAccountsDataSizeLimit).toBe(8192);
+      expect(provider.opts).not.toHaveProperty(
+        "getLoadedAccountsDataSizeLimitFromEstimate"
+      );
+    });
+
+    it("caps mapped loaded account data estimates at 64 MiB", async () => {
+      const { provider, wallet, requests } = mockProvider({
+        ...confirmingResponders(),
+        simulateTransaction: () =>
+          simulationResponse({
+            loadedAccountsDataSize: 64 * 1024 * 1024 - 1024,
+          }),
+      });
+
+      await provider.sendAndConfirm(transferMessageV1(wallet.address));
+
+      expect(sentConfig(requests)?.loadedAccountsDataSizeLimit).toBe(
+        64 * 1024 * 1024
+      );
     });
 
     it("estimates legacy and version 0 messages with an appended compute budget instruction", async () => {
@@ -695,7 +732,7 @@ describe("AnchorProvider", () => {
       expect(sentConfig(requests)).toEqual(DEFAULT_LIMITS);
     });
 
-    it("budgets 200,000 compute units regardless of instruction count by default", async () => {
+    it("budgets 200,000 compute units per instruction by default, like version 0", async () => {
       const { provider, wallet, requests } = mockProvider(
         confirmingResponders(),
         { opts: { estimateResourceLimits: false } }
@@ -713,7 +750,64 @@ describe("AnchorProvider", () => {
         )
       );
 
-      expect(sentConfig(requests)?.computeUnitLimit).toBe(200_000);
+      // A transfer and two memos.
+      expect(sentConfig(requests)?.computeUnitLimit).toBe(600_000);
+    });
+
+    it("caps the default compute units and skips compute budget instructions", () => {
+      const memo: Instruction = {
+        programAddress: address("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"),
+        accounts: [],
+        data: new TextEncoder().encode("memo"),
+      };
+      const computeBudget: Instruction = {
+        programAddress: address("ComputeBudget111111111111111111111111111111"),
+        accounts: [],
+        data: new Uint8Array([3, 1, 0, 0, 0, 0, 0, 0, 0]),
+      };
+      const limitOf = (instructions: Instruction[]) =>
+        getTransactionMessageComputeUnitLimit(
+          withDefaultResourceLimits(
+            appendTransactionMessageInstructions(
+              instructions,
+              transferMessageV1(randomAddress())
+            )
+          )
+        );
+
+      // The transfer alone: compute budget instructions do not count.
+      expect(limitOf([computeBudget, computeBudget])).toBe(200_000);
+      expect(limitOf(Array(9).fill(memo))).toBe(1_400_000);
+    });
+
+    it("warns when a version 1 message carries compute budget instructions", async () => {
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const { provider, wallet } = mockProvider(confirmingResponders());
+        await provider.sendAndConfirm(
+          appendTransactionMessageInstructions(
+            [
+              {
+                programAddress: address(
+                  "ComputeBudget111111111111111111111111111111"
+                ),
+                accounts: [],
+                data: new Uint8Array([3, 1, 0, 0, 0, 0, 0, 0, 0]),
+              },
+            ],
+            transferMessageV1(wallet.address)
+          )
+        );
+        expect(warn).toHaveBeenCalledWith(
+          expect.stringContaining("ignore compute budget instructions")
+        );
+
+        warn.mockClear();
+        await provider.sendAndConfirm(transferMessageV1(wallet.address));
+        expect(warn).not.toHaveBeenCalled();
+      } finally {
+        warn.mockRestore();
+      }
     });
 
     it("uses the runtime defaults without simulating when preflight is skipped", async () => {
@@ -781,6 +875,45 @@ describe("AnchorProvider", () => {
     });
   });
 
+  describe("withDefaultResourceLimits", () => {
+    it("sets the limits a version 1 message leaves unset", () => {
+      const message = withDefaultResourceLimits(
+        transferMessageV1(randomAddress())
+      );
+      expect(message.version === 1 && message.config).toEqual({
+        computeUnitLimit: 200_000,
+        loadedAccountsDataSizeLimit: 64 * 1024 * 1024,
+      });
+    });
+
+    it("keeps the limits set on the message", () => {
+      const limits = {
+        computeUnitLimit: 50_000,
+        loadedAccountsDataSizeLimit: 10_000,
+      };
+      const message = withDefaultResourceLimits(
+        setTransactionMessageConfig(limits, transferMessageV1(randomAddress()))
+      );
+      expect(message.version === 1 && message.config).toEqual(limits);
+    });
+
+    it("returns other messages as is", () => {
+      const message = transferMessage(randomAddress());
+      expect(withDefaultResourceLimits(message)).toBe(message);
+    });
+  });
+
+  describe("getDefaultLoadedAccountsDataSizeLimitFromEstimate", () => {
+    it("adds 512 KiB of headroom", () => {
+      expect(getDefaultLoadedAccountsDataSizeLimitFromEstimate(0)).toBe(
+        524_288
+      );
+      expect(getDefaultLoadedAccountsDataSizeLimitFromEstimate(4096)).toBe(
+        528_384
+      );
+    });
+  });
+
   describe("getDefaultComputeUnitLimitFromEstimate", () => {
     it.each([
       [0, 300],
@@ -794,6 +927,67 @@ describe("AnchorProvider", () => {
   });
 
   describe("sendAll", () => {
+    function decodedConfig(request: { method: string; params: unknown[] }) {
+      const decompiled = decompileTransactionMessage(
+        decodeWireTransaction(request).message
+      );
+      return decompiled.version === 1 ? decompiled.config : undefined;
+    }
+
+    it("sends a message depending on an earlier one of the batch", async () => {
+      // The second message cannot be simulated before the first lands, e.g.
+      // because it uses an account the first creates.
+      let simulations = 0;
+      const { provider, wallet, requests } = mockProvider({
+        ...confirmingResponders(),
+        simulateTransaction: () =>
+          ++simulations === 1
+            ? simulationResponse({ loadedAccountsDataSize: 4096 })
+            : simulationResponse({
+                err: "AccountNotFound",
+                loadedAccountsDataSize: 0,
+              }),
+      });
+
+      const signatures = await provider.sendAll([
+        { message: transferMessageV1(wallet.address) },
+        { message: transferMessageV1(wallet.address) },
+      ]);
+
+      expect(signatures).toHaveLength(2);
+      const sent = requests.filter((r) => r.method === "sendTransaction");
+      expect(sent).toHaveLength(2);
+      expect(decodedConfig(sent[0])).toEqual({
+        computeUnitLimit: 450,
+        loadedAccountsDataSizeLimit: 4096 + 512 * 1024,
+      });
+      // The default limits, with its own preflight left to catch failures.
+      expect(decodedConfig(sent[1])).toEqual({
+        computeUnitLimit: 200_000,
+        loadedAccountsDataSizeLimit: 64 * 1024 * 1024,
+      });
+      expect((sent[1].params[1] as any).skipPreflight).toBeUndefined();
+    });
+
+    it("sends nothing when the first message fails to simulate", async () => {
+      const { provider, wallet, requests } = mockProvider({
+        ...confirmingResponders(),
+        simulateTransaction: () =>
+          simulationResponse({
+            err: { InstructionError: [0, { Custom: 6000 }] },
+            loadedAccountsDataSize: 4096,
+          }),
+      });
+
+      await expect(
+        provider.sendAll([
+          { message: transferMessageV1(wallet.address) },
+          { message: transferMessageV1(wallet.address) },
+        ])
+      ).rejects.toThrow(ProviderError);
+      expect(requests.map((r) => r.method)).not.toContain("sendTransaction");
+    });
+
     it("signs the whole batch with the wallet in a single request", async () => {
       const { wallet, signTransactions } = spiedWallet();
       const { provider, requests } = mockProvider(confirmingResponders(), {
