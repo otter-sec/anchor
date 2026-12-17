@@ -26,6 +26,7 @@ import {
 import {
   AnchorProvider,
   getDefaultComputeUnitLimitFromEstimate,
+  getDefaultLoadedAccountsDataSizeLimitFromEstimate,
   ProviderError,
   withDefaultResourceLimits,
 } from "../src/provider";
@@ -534,10 +535,11 @@ describe("AnchorProvider", () => {
         replaceRecentBlockhash: true,
         sigVerify: false,
       });
-      // 150 consumed units, plus the 300 unit minimum headroom.
+      // 150 consumed units, plus the 300 unit minimum headroom, and 4096
+      // loaded bytes, plus the 512 KiB headroom.
       expect(sentConfig(requests)).toEqual({
         computeUnitLimit: 450,
-        loadedAccountsDataSizeLimit: 4096,
+        loadedAccountsDataSizeLimit: 4096 + 512 * 1024,
       });
       const send = requests.find((r) => r.method === "sendTransaction")!;
       expect((send.params[1] as any).skipPreflight).toBeUndefined();
@@ -612,8 +614,42 @@ describe("AnchorProvider", () => {
       ).toHaveLength(2);
       expect(sentConfig(requests)).toEqual({
         computeUnitLimit: 450,
-        loadedAccountsDataSizeLimit: 4096,
+        loadedAccountsDataSizeLimit: 4096 + 512 * 1024,
       });
+    });
+
+    it("maps loaded account data estimates with the provider's getLoadedAccountsDataSizeLimitFromEstimate", async () => {
+      const { provider, wallet, requests } = mockProvider(
+        {
+          ...confirmingResponders(),
+          simulateTransaction: () =>
+            simulationResponse({ loadedAccountsDataSize: 4096 }),
+        },
+        { opts: { getLoadedAccountsDataSizeLimitFromEstimate: (b) => b * 2 } }
+      );
+
+      await provider.sendAndConfirm(transferMessageV1(wallet.address));
+
+      expect(sentConfig(requests)?.loadedAccountsDataSizeLimit).toBe(8192);
+      expect(provider.opts).not.toHaveProperty(
+        "getLoadedAccountsDataSizeLimitFromEstimate"
+      );
+    });
+
+    it("caps mapped loaded account data estimates at 64 MiB", async () => {
+      const { provider, wallet, requests } = mockProvider({
+        ...confirmingResponders(),
+        simulateTransaction: () =>
+          simulationResponse({
+            loadedAccountsDataSize: 64 * 1024 * 1024 - 1024,
+          }),
+      });
+
+      await provider.sendAndConfirm(transferMessageV1(wallet.address));
+
+      expect(sentConfig(requests)?.loadedAccountsDataSizeLimit).toBe(
+        64 * 1024 * 1024
+      );
     });
 
     it("estimates legacy and version 0 messages with an appended compute budget instruction", async () => {
@@ -696,7 +732,7 @@ describe("AnchorProvider", () => {
       expect(sentConfig(requests)).toEqual(DEFAULT_LIMITS);
     });
 
-    it("budgets 200,000 compute units regardless of instruction count by default", async () => {
+    it("budgets 200,000 compute units per instruction by default, like version 0", async () => {
       const { provider, wallet, requests } = mockProvider(
         confirmingResponders(),
         { opts: { estimateResourceLimits: false } }
@@ -714,7 +750,34 @@ describe("AnchorProvider", () => {
         )
       );
 
-      expect(sentConfig(requests)?.computeUnitLimit).toBe(200_000);
+      // A transfer and two memos.
+      expect(sentConfig(requests)?.computeUnitLimit).toBe(600_000);
+    });
+
+    it("caps the default compute units and skips compute budget instructions", () => {
+      const memo: Instruction = {
+        programAddress: address("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"),
+        accounts: [],
+        data: new TextEncoder().encode("memo"),
+      };
+      const computeBudget: Instruction = {
+        programAddress: address("ComputeBudget111111111111111111111111111111"),
+        accounts: [],
+        data: new Uint8Array([3, 1, 0, 0, 0, 0, 0, 0, 0]),
+      };
+      const limitOf = (instructions: Instruction[]) =>
+        getTransactionMessageComputeUnitLimit(
+          withDefaultResourceLimits(
+            appendTransactionMessageInstructions(
+              instructions,
+              transferMessageV1(randomAddress())
+            )
+          )
+        );
+
+      // The transfer alone: compute budget instructions do not count.
+      expect(limitOf([computeBudget, computeBudget])).toBe(200_000);
+      expect(limitOf(Array(9).fill(memo))).toBe(1_400_000);
     });
 
     it("warns when a version 1 message carries compute budget instructions", async () => {
@@ -837,6 +900,17 @@ describe("AnchorProvider", () => {
     it("returns other messages as is", () => {
       const message = transferMessage(randomAddress());
       expect(withDefaultResourceLimits(message)).toBe(message);
+    });
+  });
+
+  describe("getDefaultLoadedAccountsDataSizeLimitFromEstimate", () => {
+    it("adds 512 KiB of headroom", () => {
+      expect(getDefaultLoadedAccountsDataSizeLimitFromEstimate(0)).toBe(
+        524_288
+      );
+      expect(getDefaultLoadedAccountsDataSizeLimitFromEstimate(4096)).toBe(
+        528_384
+      );
     });
   });
 

@@ -323,6 +323,11 @@ transaction message by simulating it with Kit's
   compute units and a margin decaying from 10% to 2% at 500,000 compute units,
   capped at 1,400,000. Pass `getComputeUnitLimitFromEstimate` to the provider
   options to change it.
+- The loaded accounts data size limit of version 1 messages gets 512 KiB of
+  headroom on top of the estimate, capped at 64 MiB, so that a wallet adding an
+  instruction of a large program when signing, such as a transaction guard,
+  does not exceed it. Pass `getLoadedAccountsDataSizeLimitFromEstimate` to the
+  provider options to change it.
 - Limits set explicitly on the message are kept as is, except for compute unit
   limits of 0 or 1,400,000, which Kit treats as placeholders and replaces with
   the estimate.
@@ -353,8 +358,9 @@ await program.methods.initialize(data).rpc({ estimateResourceLimits: false });
 Nothing is estimated either with `skipPreflight`, so failing transactions still
 land. In both cases, legacy and version 0 messages are sent as is, and the
 runtime applies its defaults. Version 1 messages are budgeted zero for any limit
-left unset, so `AnchorProvider` sets 200,000 compute units and 64 MiB of loaded
-account data on them, as does `provider.simulate`.
+left unset, so `AnchorProvider` gives them the runtime's version 0 defaults, as
+does `provider.simulate`: 200,000 compute units per instruction, up to
+1,400,000, and 64 MiB of loaded account data.
 
 Messages sent without `AnchorProvider`, e.g. built with `.transactionMessage()`
 and sent with a wallet adapter, need their limits set too when they are version

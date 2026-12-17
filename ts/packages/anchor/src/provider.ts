@@ -122,6 +122,16 @@ export type ProviderOptions = ConfirmOptions & {
    * 1,400,000, the per-transaction maximum.
    */
   getComputeUnitLimitFromEstimate?: (estimatedComputeUnits: number) => number;
+  /**
+   * Maps the loaded account data size measured when simulating a version 1
+   * message to the loaded accounts data size limit set on it, adding
+   * headroom for instructions a wallet may add when signing. Defaults to
+   * {@link getDefaultLoadedAccountsDataSizeLimitFromEstimate}. The result is
+   * capped at 64 MiB, the per-transaction maximum.
+   */
+  getLoadedAccountsDataSizeLimitFromEstimate?: (
+    estimatedLoadedAccountsDataSize: number
+  ) => number;
 };
 
 /** The version of the transaction messages built by default. */
@@ -194,6 +204,9 @@ export class AnchorProvider implements Provider {
 
   #estimateResourceLimits: ReturnType<typeof estimateResourceLimitsFactory>;
   #getComputeUnitLimitFromEstimate: (estimatedComputeUnits: number) => number;
+  #getLoadedAccountsDataSizeLimitFromEstimate: (
+    estimatedLoadedAccountsDataSize: number
+  ) => number;
   #sendAndConfirmTransaction: ReturnType<
     typeof sendAndConfirmTransactionFactory
   >;
@@ -217,12 +230,16 @@ export class AnchorProvider implements Provider {
     const {
       transactionVersion,
       getComputeUnitLimitFromEstimate,
+      getLoadedAccountsDataSizeLimitFromEstimate,
       ...confirmOptions
     } = opts;
     this.opts = { ...AnchorProvider.defaultOptions(), ...confirmOptions };
     this.transactionVersion = transactionVersion ?? DEFAULT_TRANSACTION_VERSION;
     this.#getComputeUnitLimitFromEstimate =
       getComputeUnitLimitFromEstimate ?? getDefaultComputeUnitLimitFromEstimate;
+    this.#getLoadedAccountsDataSizeLimitFromEstimate =
+      getLoadedAccountsDataSizeLimitFromEstimate ??
+      getDefaultLoadedAccountsDataSizeLimitFromEstimate;
     if (typeof client === "object" && "rpc" in client) {
       this.rpc = client.rpc;
       this.rpcSubscriptions = client.rpcSubscriptions;
@@ -316,17 +333,19 @@ export class AnchorProvider implements Provider {
    *
    * Resource limits left unset are estimated by simulating the message (see
    * Kit's `estimateAndSetResourceLimitsFactory`), with headroom added to the
-   * compute unit limit by `getComputeUnitLimitFromEstimate`: in the config
-   * of version 1 messages, or with a compute budget instruction appended to
-   * legacy and version 0 ones. Limits set explicitly on the message are kept
+   * compute unit limit by `getComputeUnitLimitFromEstimate`, and to the
+   * loaded accounts data size limit of version 1 messages by
+   * `getLoadedAccountsDataSizeLimitFromEstimate`: in the config of version 1
+   * messages, or with a compute budget instruction appended to legacy and
+   * version 0 ones. Limits set explicitly on the message are kept
    * as is, except for compute unit limits of 0 or 1,400,000, which Kit treats
    * as placeholders and replaces with the estimate.
    *
    * With `skipPreflight` or `estimateResourceLimits: false`, nothing is
    * simulated: legacy and version 0 messages are sent as is, and version 1
    * messages, which are budgeted zero compute units and zero loaded account
-   * bytes unless their config says otherwise, get 200,000 compute units and
-   * 64 MiB of loaded account data.
+   * bytes unless their config says otherwise, get the limits the runtime
+   * gives version 0 messages, see {@link withDefaultResourceLimits}.
    *
    * Version 1 messages ignore compute budget instructions, so a warning is
    * logged when sending one that carries any: set their limits, priority fee
@@ -597,12 +616,28 @@ export class AnchorProvider implements Provider {
     const estimateAndSetResourceLimits = estimateAndSetResourceLimitsFactory(
       async (message, config) => {
         const estimate = await this.#estimateResourceLimits(message, config);
+        const computeUnitLimit = Math.min(
+          MAX_COMPUTE_UNIT_LIMIT,
+          Math.ceil(
+            this.#getComputeUnitLimitFromEstimate(estimate.computeUnitLimit)
+          )
+        );
+        // Only version 1 estimates carry a loaded account data size.
+        if (
+          !("loadedAccountsDataSizeLimit" in estimate) ||
+          estimate.loadedAccountsDataSizeLimit === undefined
+        ) {
+          return { ...estimate, computeUnitLimit };
+        }
         return {
           ...estimate,
-          computeUnitLimit: Math.min(
-            MAX_COMPUTE_UNIT_LIMIT,
+          computeUnitLimit,
+          loadedAccountsDataSizeLimit: Math.min(
+            MAX_LOADED_ACCOUNTS_DATA_SIZE_LIMIT,
             Math.ceil(
-              this.#getComputeUnitLimitFromEstimate(estimate.computeUnitLimit)
+              this.#getLoadedAccountsDataSizeLimitFromEstimate(
+                estimate.loadedAccountsDataSizeLimit
+              )
             )
           ),
         };
@@ -883,7 +918,26 @@ export function getDefaultComputeUnitLimitFromEstimate(
   );
 }
 
-const DEFAULT_COMPUTE_UNIT_LIMIT = 200_000;
+// Headroom added to simulated loaded account data sizes: enough for a wallet
+// to add an instruction of a large program when signing, e.g. a transaction
+// guard.
+const LOADED_ACCOUNTS_DATA_SIZE_HEADROOM = 512 * 1024;
+
+/**
+ * The default loaded account data size headroom added to simulation
+ * estimates of version 1 messages: 512 KiB on top of the estimate, so that a
+ * wallet adding an instruction of a large program when signing, such as a
+ * transaction guard, does not exceed the limit.
+ */
+export function getDefaultLoadedAccountsDataSizeLimitFromEstimate(
+  estimatedLoadedAccountsDataSize: number
+): number {
+  return estimatedLoadedAccountsDataSize + LOADED_ACCOUNTS_DATA_SIZE_HEADROOM;
+}
+
+// The compute units the runtime budgets each instruction of legacy and
+// version 0 messages without a compute unit limit instruction.
+const DEFAULT_INSTRUCTION_COMPUTE_UNIT_LIMIT = 200_000;
 
 /** The compute budget program, whose instructions version 1 messages ignore. */
 export const COMPUTE_BUDGET_PROGRAM_ADDRESS =
@@ -900,9 +954,10 @@ export function hasComputeBudgetInstructions(
 
 /**
  * Sets the resource limits a version 1 message leaves unset, or provisory
- * (zero), to 200,000 compute units and 64 MiB of loaded account data.
- * Version 1 messages are otherwise budgeted zero for both. Other messages
- * are returned as is.
+ * (zero), to the limits the runtime gives legacy and version 0 messages:
+ * 200,000 compute units per instruction other than compute budget ones, up
+ * to 1,400,000, and 64 MiB of loaded account data. Version 1 messages are
+ * otherwise budgeted zero for both. Other messages are returned as is.
  *
  * `AnchorProvider` applies it when it does not estimate the limits. Apply it
  * to version 1 messages sent by other means, e.g. built with
@@ -914,12 +969,19 @@ export function withDefaultResourceLimits<TMessage extends TransactionMessage>(
   if (message.version !== 1) {
     return message;
   }
+  const instructionCount = message.instructions.filter(
+    (ix) => ix.programAddress !== COMPUTE_BUDGET_PROGRAM_ADDRESS
+  ).length;
+  const computeUnitLimit = Math.min(
+    MAX_COMPUTE_UNIT_LIMIT,
+    DEFAULT_INSTRUCTION_COMPUTE_UNIT_LIMIT * Math.max(1, instructionCount)
+  );
   return pipe(
     message,
     (m) =>
       getTransactionMessageComputeUnitLimit(m)
         ? m
-        : setTransactionMessageComputeUnitLimit(DEFAULT_COMPUTE_UNIT_LIMIT, m),
+        : setTransactionMessageComputeUnitLimit(computeUnitLimit, m),
     (m) =>
       getTransactionMessageLoadedAccountsDataSizeLimit(m)
         ? m

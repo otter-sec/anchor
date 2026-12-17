@@ -15,6 +15,7 @@ export {
   AnchorProvider,
   DEFAULT_TRANSACTION_VERSION,
   getDefaultComputeUnitLimitFromEstimate,
+  getDefaultLoadedAccountsDataSizeLimitFromEstimate,
   withDefaultResourceLimits,
   hasComputeBudgetInstructions,
   COMPUTE_BUDGET_PROGRAM_ADDRESS,
