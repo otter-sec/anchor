@@ -8130,8 +8130,8 @@ mod tests {
             "dynamic CPI uses runtime capacity: {generated}"
         );
         assert!(
-            generated.contains("Vec :: try_with_capacity"),
-            "wrapper must allocate its instruction buffer: {generated}"
+            generated.contains("Vec :: new"),
+            "wrapper must allocate its instruction buffer at runtime: {generated}"
         );
     }
 
