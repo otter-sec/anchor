@@ -4,7 +4,7 @@ use {
         VERSION,
     },
     anyhow::{anyhow, Result},
-    semver::{Version, VersionReq},
+    semver::{Op, Version, VersionReq},
     std::{fs, path::Path},
 };
 
@@ -21,21 +21,6 @@ pub fn check_overflow(cargo_toml_path: impl AsRef<Path>) -> Result<bool> {
             "`overflow-checks` is not enabled. To enable, \
              add:\n\n[profile.release]\noverflow-checks = true\n\nin workspace root Cargo.toml",
         ))
-}
-
-/// Per-manifest detection of which Anchor generation a program targets.
-/// Returns `(lang_crate, spl_crate)` — `("anchor-lang", "anchor-spl")` for v1,
-/// `("anchor-lang-v2", "anchor-spl-v2")` for v2, `None` if neither lang crate
-/// is depended on. Callers use this to surface generation-appropriate crate
-/// names in diagnostics instead of hardcoding the v1 names.
-fn anchor_crate_names(manifest: &cargo_toml::Manifest) -> Option<(&'static str, &'static str)> {
-    if manifest.dependencies.contains_key("anchor-lang-v2") {
-        Some(("anchor-lang-v2", "anchor-spl-v2"))
-    } else if manifest.dependencies.contains_key("anchor-lang") {
-        Some(("anchor-lang", "anchor-spl"))
-    } else {
-        None
-    }
 }
 
 /// Check whether there is a mismatch between the current CLI version and:
@@ -176,24 +161,21 @@ pub fn check_idl_build_feature() -> Result<()> {
     let manifest_path = Path::new("Cargo.toml").canonicalize()?;
     let manifest = Manifest::from_path(&manifest_path)?;
 
-    // Pick crate names based on the generation this program targets. If
-    // neither `anchor-lang` nor `anchor-lang-v2` is a dep, fall back to v1
-    // names — that branch's suggestion is harmless (the program has bigger
-    // problems than `idl-build` wiring) and keeps the diagnostic flow simple.
-    let (lang_crate, spl_crate) =
-        anchor_crate_names(&manifest).unwrap_or(("anchor-lang", "anchor-spl"));
-
-    // Check whether the manifest has `idl-build` feature
-    let has_idl_build_feature = manifest
-        .features
+    let lang_crate = if manifest.dependencies.contains_key("anchor-lang-v2") {
+        "anchor-lang-v2"
+    } else {
+        "anchor-lang"
+    };
+    let spl_crates = manifest
+        .dependencies
         .iter()
-        .any(|(feature, _)| feature == "idl-build");
-    if !has_idl_build_feature {
-        let anchor_spl_idl_build = if manifest.dependencies.contains_key(spl_crate) {
-            format!(r#", "{spl_crate}/idl-build""#)
-        } else {
-            String::new()
-        };
+        .filter(|(name, dep)| spl_supports_idl_build(name, dep, &manifest_path))
+        .map(|(name, _)| name);
+
+    let Some(feature_list) = manifest.features.get("idl-build") else {
+        let anchor_spl_idl_build: String = spl_crates
+            .map(|name| format!(r#", "{name}/idl-build""#))
+            .collect();
 
         return Err(anyhow!(
             r#"`idl-build` feature is missing. To solve, add
@@ -203,7 +185,7 @@ idl-build = ["{lang_crate}/idl-build"{anchor_spl_idl_build}]
 
 in `{manifest_path:?}`."#
         ));
-    }
+    };
 
     // Check if `idl-build` is enabled by default
     manifest
@@ -219,22 +201,122 @@ in `{manifest_path:?}`."#
             )
         });
 
-    // Check that the SPL crate's `idl-build` feature is in the feature list.
-    let spl_feature = format!("{spl_crate}/idl-build");
-    manifest
-        .dependencies
-        .get(spl_crate)
-        .and_then(|_| manifest.features.get("idl-build"))
-        .map(|feature_list| !feature_list.contains(&spl_feature))
-        .unwrap_or_default()
-        .then(|| {
-            eprintln!(
-                "WARNING: `idl-build` feature of `{spl_crate}` is not enabled. This is likely to \
-                 result in cryptic compile errors.\n\n\tTo solve, add `{spl_feature}` to the \
-                 `idl-build` feature list:\n\n\t[features]\n\tidl-build = [\"{spl_feature}\", \
-                 ...]\n"
-            )
-        });
+    for name in spl_crates {
+        let feature = format!("{name}/idl-build");
+        if feature_list.contains(&feature) {
+            continue;
+        }
+        eprintln!(
+            "WARNING: `idl-build` feature of `{name}` is not enabled. This is likely to result in \
+             cryptic compile errors.\n\n\tTo solve, add `{feature}` to the `idl-build` feature \
+             list:\n\n\t[features]\n\tidl-build = [\"{feature}\", ...]\n"
+        );
+    }
 
     Ok(())
+}
+
+fn spl_supports_idl_build(name: &str, dep: &cargo_toml::Dependency, manifest_path: &Path) -> bool {
+    let package = dep.package().unwrap_or(name);
+    if !matches!(package, "anchor-spl" | "anchor-spl-v1" | "anchor-spl-v2") {
+        return false;
+    }
+
+    if let Some(path) = dep.detail().and_then(|detail| detail.path.as_deref()) {
+        if let Ok(spl_manifest) =
+            Manifest::from_path(manifest_path.with_file_name(path).join("Cargo.toml"))
+        {
+            return spl_manifest.features.contains_key("idl-build");
+        }
+    }
+
+    // Both generations publish as anchor-spl. Keep the legacy guidance when
+    // the requirement does not identify v2 or later.
+    match package {
+        "anchor-spl-v1" => true,
+        "anchor-spl" => !dep
+            .try_req()
+            .ok()
+            .and_then(|req| VersionReq::parse(req).ok())
+            .is_some_and(|req| {
+                // A strict major-only bound like `>1` excludes every 1.x release.
+                let latest_v1 = Version::new(1, u64::MAX, u64::MAX);
+                req.comparators.iter().any(|cmp| match cmp.op {
+                    Op::Greater => !cmp.matches(&latest_v1),
+                    Op::Less | Op::LessEq => false,
+                    _ => cmp.major >= 2,
+                })
+            }),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spl_idl_build_guidance_uses_the_spl_version() {
+        for (spl, expected) in [
+            (r#""0.32.1""#, true),
+            (r#""1.2.2""#, true),
+            (r#""<2""#, true),
+            (r#""<=2.0.0-rc.4""#, true),
+            (r#"">1.0, <=2.0.0-rc.4""#, true),
+            (r#""2.0.0-rc.4""#, false),
+            (r#"">1, <=2.0.0-rc.4""#, false),
+            (
+                r#"{ version = "=2.0.0-rc.4", features = ["metadata"] }"#,
+                false,
+            ),
+            (r#"">=2.0.0, <3""#, false),
+            (
+                r#"{ package = "anchor-spl-v1", version = "2.0.0-rc.4" }"#,
+                true,
+            ),
+            (r#"{ git = "https://example.invalid/anchor.git" }"#, true),
+        ] {
+            let manifest =
+                cargo_toml::Manifest::from_str(&format!("[dependencies]\nanchor-spl = {spl}\n"))
+                    .unwrap();
+            assert_eq!(
+                spl_supports_idl_build(
+                    "anchor-spl",
+                    &manifest.dependencies["anchor-spl"],
+                    Path::new("Cargo.toml")
+                ),
+                expected,
+                "{spl}"
+            );
+        }
+    }
+
+    #[test]
+    fn spl_idl_build_guidance_uses_features_for_a_renamed_path_dependency() {
+        let root = tempfile::tempdir().unwrap();
+        let spl = root.path().join("spl");
+        fs::create_dir(&spl).unwrap();
+        let manifest_path = root.path().join("Cargo.toml");
+        let manifest = cargo_toml::Manifest::from_str(
+            r#"[dependencies]
+anchor-spl-v2 = { package = "anchor-spl-v1", path = "spl" }
+"#,
+        )
+        .unwrap();
+        let dep = &manifest.dependencies["anchor-spl-v2"];
+
+        for (features, expected) in [("", false), ("[features]\nidl-build = []\n", true)] {
+            fs::write(
+                spl.join("Cargo.toml"),
+                format!(
+                    "[package]\nname = \"anchor-spl-v1\"\nversion = \"2.0.0-rc.4\"\n{features}"
+                ),
+            )
+            .unwrap();
+            assert_eq!(
+                spl_supports_idl_build("anchor-spl-v2", dep, &manifest_path),
+                expected
+            );
+        }
+    }
 }
