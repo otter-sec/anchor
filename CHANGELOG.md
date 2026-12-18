@@ -16,7 +16,7 @@ The minor version will be incremented upon a breaking change and the patch versi
 
 ### Fixes
 
-- lang-v2: Use the same owned UTF-8 string type for `declare_program!` on host and SBF ([#5447](https://github.com/otter-sec/anchor/pull/5447)).
+- lang-v2: Use the same owned UTF-8 string type for `declare_program!` on host and SBF ([#5450](https://github.com/otter-sec/anchor/pull/5450)).
 
 ### Breaking
 
