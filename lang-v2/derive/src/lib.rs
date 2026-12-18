@@ -3095,6 +3095,7 @@ fn gen_declared_program(
         let mut host_arg_decls = Vec::new();
         let mut target_arg_decls = Vec::new();
         let mut arg_uses = Vec::new();
+        let mut target_uses_lifetime = false;
         for arg in args {
             let arg_name = json_str(arg, "name", name.span())?;
             let arg_ident = Ident::new(&to_snake_case(arg_name), name.span());
@@ -3111,22 +3112,30 @@ fn gen_declared_program(
                 &std::collections::BTreeSet::new(),
                 &dynamic_type_names,
             )?;
+            target_uses_lifetime |=
+                declare_idl_type_uses_borrowed_data(ty_value, &dynamic_type_names);
             host_arg_decls.push(quote! { #arg_ident: #host_ty });
             target_arg_decls.push(quote! { #arg_ident: #target_ty });
             arg_uses.push(quote! { let _ = #arg_ident; });
         }
         let (host_return_ty, target_return_ty) = if let Some(returns) = ix.get("returns") {
-            (
-                declare_idl_type_to_tokens(returns, name.span())?,
-                declare_idl_type_to_borrowed_tokens_with_generics(
-                    returns,
-                    name.span(),
-                    &std::collections::BTreeSet::new(),
-                    &dynamic_type_names,
-                )?,
-            )
+            let host = declare_idl_type_to_tokens(returns, name.span())?;
+            let target = declare_idl_type_to_borrowed_tokens_with_generics(
+                returns,
+                name.span(),
+                &std::collections::BTreeSet::new(),
+                &dynamic_type_names,
+            )?;
+            target_uses_lifetime |=
+                declare_idl_type_uses_borrowed_data(returns, &dynamic_type_names);
+            (host, target)
         } else {
             (quote! { () }, quote! { () })
+        };
+        let target_fn_generics = if target_uses_lifetime {
+            quote! { <'ix> }
+        } else {
+            quote! {}
         };
 
         handlers.push(quote! {
@@ -3142,7 +3151,7 @@ fn gen_declared_program(
 
             #[cfg(any(target_os = "solana", target_arch = "bpf"))]
             #[discrim = [#(#discrim_tokens),*]]
-            pub fn #ix_ident<'ix>(
+            pub fn #ix_ident #target_fn_generics(
                 _ctx: &mut anchor_lang::Context<#accounts_ident>,
                 #(#target_arg_decls),*
             ) -> anchor_lang::Result<#target_return_ty> {
@@ -3649,9 +3658,6 @@ fn declare_idl_type_uses_borrowed_data(
     value: &serde_json::Value,
     dynamic_type_names: &std::collections::BTreeSet<String>,
 ) -> bool {
-    if value.as_str() == Some("string") {
-        return true;
-    }
     if let Some(defined) = value.get("defined") {
         let name = defined
             .as_str()
@@ -5247,8 +5253,7 @@ fn declare_idl_type_to_tokens_for_target(
             "u128" => quote! { u128 },
             "i128" => quote! { i128 },
             "bytes" => quote! { anchor_lang::Vec<u8> },
-            "string" if borrowed => quote! { &'ix str },
-            "string" => quote! { anchor_lang::__idl::string::String },
+            "string" => quote! { anchor_lang::String },
             "pubkey" => quote! { anchor_lang::Address },
             other => {
                 return Err(syn::Error::new(
@@ -6380,12 +6385,33 @@ fn process_handler(
                 }
             } else {
                 quote! {
-                    let __return = anchor_lang::pinocchio::cpi::get_return_data()
-                        .ok_or(anchor_lang::Error::InvalidInstructionData)?;
-                    if !anchor_lang::address_eq(__return.program_id(), __ctx.program) {
+                    let mut __return_bytes: anchor_lang::Vec<u8> = anchor_lang::Vec::try_with_capacity(
+                        anchor_lang::pinocchio::cpi::MAX_RETURN_DATA,
+                    )
+                    .map_err(|_| anchor_lang::Error::InvalidInstructionData)?;
+                    unsafe {
+                        __return_bytes.set_len(anchor_lang::pinocchio::cpi::MAX_RETURN_DATA);
+                    }
+                    let mut __return_program =
+                        core::mem::MaybeUninit::<anchor_lang::Address>::uninit();
+                    let __return_len = unsafe {
+                        anchor_lang::pinocchio::cpi::sol_get_return_data(
+                            __return_bytes.as_mut_ptr().cast::<u8>(),
+                            __return_bytes.len() as u64,
+                            __return_program.as_mut_ptr().cast::<u8>(),
+                        )
+                    } as usize;
+                    if __return_len == 0 || __return_len > __return_bytes.len() {
+                        return Err(anchor_lang::Error::InvalidInstructionData);
+                    }
+                    let __return_program = unsafe { __return_program.assume_init() };
+                    if !anchor_lang::address_eq(&__return_program, __ctx.program) {
                         return Err(anchor_lang::Error::IncorrectProgramId);
                     }
-                    let __value: #return_ty = Return::deserialize(__return.as_slice())?;
+                    unsafe {
+                        __return_bytes.set_len(__return_len);
+                    }
+                    let __value: #return_ty = Return::deserialize(__return_bytes.as_slice())?;
                     Ok(Return { value: __value })
                 }
             }
@@ -8981,6 +9007,21 @@ mod tests {
                 declare_idl_type_to_tokens_for_target(&bytes, span, borrowed, &names, &names)
                     .unwrap();
             assert_eq!(tokens.to_string(), "anchor_lang :: Vec < u8 >");
+        }
+    }
+
+    #[test]
+    fn declare_idl_strings_use_owned_runtime_types_on_both_targets() {
+        let string = json!("string");
+        let names = std::collections::BTreeSet::new();
+        let span = proc_macro2::Span::call_site();
+
+        assert!(!declare_idl_type_uses_borrowed_data(&string, &names));
+        for borrowed in [false, true] {
+            let tokens =
+                declare_idl_type_to_tokens_for_target(&string, span, borrowed, &names, &names)
+                    .unwrap();
+            assert_eq!(tokens.to_string(), "anchor_lang :: String");
         }
     }
 

@@ -23,6 +23,7 @@ pub mod pod;
 pub mod prelude;
 mod program;
 pub mod programs;
+mod string;
 pub mod system_program;
 #[cfg(feature = "testing")]
 pub mod testing;
@@ -99,6 +100,7 @@ macro_rules! debug {
 }
 // Re-export wincode for instruction data serialization
 pub use {
+    string::String,
     vec::{TryReserveError, TryReserveErrorKind, Vec},
     wincode,
 };

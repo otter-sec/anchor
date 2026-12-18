@@ -1,6 +1,4 @@
 use anchor_lang::prelude::*;
-#[cfg(any(target_os = "solana", target_arch = "bpf"))]
-use anchor_lang::Vec;
 
 declare_id!("Dec1areProgram11111111111111111111111111111");
 
@@ -70,11 +68,6 @@ pub mod declare_program_returns {
             authority: ctx.accounts.authority.cpi_handle(),
         };
         let cpi_ctx = CpiContext::new(ctx.accounts.callee_program.address(), cpi_accounts);
-        #[cfg(any(target_os = "solana", target_arch = "bpf"))]
-        let mut return_data = Vec::new();
-        #[cfg(any(target_os = "solana", target_arch = "bpf"))]
-        let returned = return_callee::cpi::describe(cpi_ctx, base, bonus, &mut return_data)?.get();
-        #[cfg(not(any(target_os = "solana", target_arch = "bpf")))]
         let returned = return_callee::cpi::describe(cpi_ctx, base, bonus)?.get();
         ctx.accounts.result.calls = ctx.accounts.result.calls.saturating_add(1);
         ctx.accounts.result.last_payload_amount = returned.amount;
@@ -145,12 +138,6 @@ pub mod declare_program_returns {
             authority: ctx.accounts.authority.cpi_handle(),
         };
         let cpi_ctx = CpiContext::new(ctx.accounts.callee_program.address(), cpi_accounts);
-        #[cfg(any(target_os = "solana", target_arch = "bpf"))]
-        let mut return_data = Vec::new();
-        #[cfg(any(target_os = "solana", target_arch = "bpf"))]
-        let returned =
-            return_callee::cpi::malformed_payload(cpi_ctx, base, &mut return_data)?.get();
-        #[cfg(not(any(target_os = "solana", target_arch = "bpf")))]
         let returned = return_callee::cpi::malformed_payload(cpi_ctx, base)?.get();
         ctx.accounts.result.last_payload_amount = returned.amount;
         Ok(())
@@ -171,12 +158,6 @@ pub mod declare_program_returns {
             authority: ctx.accounts.authority.cpi_handle(),
         };
         let cpi_ctx = CpiContext::new(ctx.accounts.callee_program.address(), cpi_accounts);
-        #[cfg(any(target_os = "solana", target_arch = "bpf"))]
-        let mut return_data = Vec::new();
-        #[cfg(any(target_os = "solana", target_arch = "bpf"))]
-        let returned =
-            return_callee::cpi::describe_empty(cpi_ctx, base, bonus, &mut return_data)?.get();
-        #[cfg(not(any(target_os = "solana", target_arch = "bpf")))]
         let returned = return_callee::cpi::describe_empty(cpi_ctx, base, bonus)?.get();
         ctx.accounts.result.calls = ctx.accounts.result.calls.saturating_add(1);
         ctx.accounts.result.last_payload_amount = returned.amount;
