@@ -103,7 +103,7 @@ fn declared_program_type_serialization_controls_account_traits() {
     let implicit = serialization::instruction::UseImplicit {
         data: serialization::ImplicitBorshAccount {
             count: 7,
-            label: "implicit".to_string(),
+            label: "implicit".into(),
             items: anchor_lang::Vec::from([1, 2, 3]),
         },
     }
@@ -173,7 +173,7 @@ fn declared_program_type_serialization_controls_account_traits() {
 fn declared_account_deserialize_unchecked_skips_discriminator_prefix() {
     let original = serialization::ImplicitBorshAccount {
         count: 9,
-        label: "decoded".to_string(),
+        label: "decoded".into(),
         items: anchor_lang::Vec::from([5, 6, 7]),
     };
     let payload = anchor_lang::wincode::config::serialize(&original, BORSH_CONFIG).unwrap();
@@ -197,7 +197,7 @@ fn declared_account_deserialize_unchecked_skips_discriminator_prefix() {
 fn declared_account_deserialize_rejects_wrong_discriminator() {
     let original = serialization::ImplicitBorshAccount {
         count: 1,
-        label: "wrong-disc".to_string(),
+        label: "wrong-disc".into(),
         items: anchor_lang::Vec::from([8, 9]),
     };
     let payload = anchor_lang::wincode::config::serialize(&original, BORSH_CONFIG).unwrap();
