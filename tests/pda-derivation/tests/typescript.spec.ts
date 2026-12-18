@@ -169,4 +169,28 @@ describe("typescript", () => {
   it("Can use arguments with `seeds::program`", async () => {
     await program.methods.seedsProgramArg(anchor.web3.PublicKey.default).rpc();
   });
+
+  it("Can resolve seeds from zero-copy account fields", async () => {
+    const zeroCopyBase = Keypair.generate();
+    const zeroCopyDataKey = Keypair.generate();
+    await program.methods
+      .initZeroCopyBase(zeroCopyDataKey.publicKey)
+      .accounts({ base: zeroCopyBase.publicKey })
+      .signers([zeroCopyBase])
+      .rpc();
+
+    const expectedPDAKey = PublicKey.findProgramAddressSync(
+      [encode("zero-copy"), zeroCopyDataKey.publicKey.toBuffer()],
+      program.programId
+    )[0];
+
+    const tx = program.methods
+      .zeroCopyAccountSeed()
+      .accounts({ base: zeroCopyBase.publicKey });
+
+    const keys = await tx.pubkeys();
+    expect(keys.pda!.equals(expectedPDAKey)).is.true;
+
+    await tx.rpc();
+  });
 });

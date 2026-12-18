@@ -319,6 +319,9 @@ impl AccountField {
             AccountField::Field(field) => match &field.ty {
                 Ty::Account(account) => Some(parser::tts_to_string(&account.account_type_path)),
                 Ty::LazyAccount(account) => Some(parser::tts_to_string(&account.account_type_path)),
+                Ty::AccountLoader(account) => {
+                    Some(parser::tts_to_string(&account.account_type_path))
+                }
                 _ => None,
             },
             AccountField::CompositeField(field) => Some(field.symbol.clone()),
