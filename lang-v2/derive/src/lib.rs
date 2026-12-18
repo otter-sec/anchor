@@ -6115,12 +6115,12 @@ fn process_handler(
                 }
             } else {
                 quote! {
-                    let __return = anchor_lang::pinocchio::cpi::get_return_data()
+                    let (__return_program, __return_data) = anchor_lang::__private::get_return_data()
                         .ok_or(anchor_lang::Error::InvalidInstructionData)?;
-                    if !anchor_lang::address_eq(__return.program_id(), __ctx.program) {
+                    if !anchor_lang::address_eq(&__return_program, __ctx.program) {
                         return Err(anchor_lang::Error::IncorrectProgramId);
                     }
-                    let __value: #return_ty = Return::deserialize(__return.as_slice())?;
+                    let __value: #return_ty = Return::deserialize(__return_data.as_slice())?;
                     Ok(Return { value: __value })
                 }
             }
