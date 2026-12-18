@@ -4260,121 +4260,6 @@ fn gen_declare_program_constants(idl: &serde_json::Value) -> syn::Result<Vec<Tok
     Ok(out)
 }
 
-fn declare_idl_serialized_bound(
-    value: &serde_json::Value,
-    type_defs: &std::collections::BTreeMap<&str, &serde_json::Value>,
-    visiting: &mut std::collections::BTreeSet<String>,
-) -> Option<TokenStream2> {
-    if let Some(name) = value.as_str() {
-        let size = match name {
-            "bool" | "u8" | "i8" => 1usize,
-            "u16" | "i16" => 2,
-            "u32" | "i32" | "f32" | "char" => 4,
-            "u64" | "i64" | "f64" => 8,
-            "u128" | "i128" => 16,
-            "pubkey" => 32,
-            "bytes" | "string" => return None,
-            _ => return None,
-        };
-        return Some(quote! { #size });
-    }
-
-    if let Some(inner) = value.get("option") {
-        let inner = declare_idl_serialized_bound(inner, type_defs, visiting)?;
-        return Some(quote! { 1usize + (#inner) });
-    }
-    if value.get("vec").is_some() {
-        return None;
-    }
-    if let Some(array) = value.get("array").and_then(serde_json::Value::as_array) {
-        let [inner, length] = array.as_slice() else {
-            return None;
-        };
-        let inner = declare_idl_serialized_bound(inner, type_defs, visiting)?;
-        let length = length.as_u64()? as usize;
-        return Some(quote! { (#inner) * #length });
-    }
-    if let Some(defined) = value.get("defined") {
-        let name = defined
-            .as_str()
-            .or_else(|| defined.get("name").and_then(serde_json::Value::as_str))?;
-        if defined
-            .get("generics")
-            .and_then(serde_json::Value::as_array)
-            .is_some_and(|generics| !generics.is_empty())
-        {
-            return None;
-        }
-        let definition = *type_defs.get(name)?;
-        if !visiting.insert(name.to_owned()) {
-            return None;
-        }
-        let bound = declare_idl_definition_serialized_bound(definition, type_defs, visiting);
-        visiting.remove(name);
-        return bound;
-    }
-    None
-}
-
-fn declare_idl_definition_serialized_bound(
-    definition: &serde_json::Value,
-    type_defs: &std::collections::BTreeMap<&str, &serde_json::Value>,
-    visiting: &mut std::collections::BTreeSet<String>,
-) -> Option<TokenStream2> {
-    let ty = definition.get("type")?;
-    match ty.get("kind")?.as_str()? {
-        "struct" => {
-            let Some(fields) = ty.get("fields") else {
-                return Some(quote! { 0usize });
-            };
-            let fields = fields.as_array()?;
-            let bounds = fields
-                .iter()
-                .map(|field| {
-                    declare_idl_serialized_bound(
-                        field.get("type").unwrap_or(field),
-                        type_defs,
-                        visiting,
-                    )
-                })
-                .collect::<Option<Vec<_>>>()?;
-            Some(quote! { 0usize #(+ (#bounds))* })
-        }
-        "enum" => {
-            let variants = ty.get("variants")?.as_array()?;
-            let bounds = variants
-                .iter()
-                .map(|variant| {
-                    let Some(fields) = variant.get("fields") else {
-                        return Some(quote! { 0usize });
-                    };
-                    let bounds = fields
-                        .as_array()?
-                        .iter()
-                        .map(|field| {
-                            declare_idl_serialized_bound(
-                                field.get("type").unwrap_or(field),
-                                type_defs,
-                                visiting,
-                            )
-                        })
-                        .collect::<Option<Vec<_>>>()?;
-                    Some(quote! { 0usize #(+ (#bounds))* })
-                })
-                .collect::<Option<Vec<_>>>()?;
-            let maximum = bounds
-                .into_iter()
-                .reduce(|left, right| {
-                    quote! { ::core::cmp::max(#left, #right) }
-                })
-                .unwrap_or_else(|| quote! { 0usize });
-            Some(quote! { 1usize + (#maximum) })
-        }
-        "type" => declare_idl_serialized_bound(ty.get("alias")?, type_defs, visiting),
-        _ => None,
-    }
-}
-
 fn gen_declare_program_events(idl: &serde_json::Value) -> syn::Result<TokenStream2> {
     let Some(events) = idl.get("events").and_then(serde_json::Value::as_array) else {
         return Ok(quote! {
@@ -4425,25 +4310,7 @@ fn gen_declare_program_events(idl: &serde_json::Value) -> syn::Result<TokenStrea
         })?;
         let serialization = declare_type_serialization(ty_def, span)?;
         let is_dynamic = dynamic_type_names.contains(name);
-        let event_data_bound = if serialization.is_bytemuck() {
-            Some(quote! {
-                <Self as anchor_lang::Discriminator>::DISCRIMINATOR.len()
-                    + ::core::mem::size_of::<Self>()
-            })
-        } else {
-            declare_idl_definition_serialized_bound(
-                ty_def,
-                &type_defs,
-                &mut std::collections::BTreeSet::new(),
-            )
-            .map(|payload| {
-                quote! {
-                    <Self as anchor_lang::Discriminator>::DISCRIMINATOR.len()
-                        + (#payload)
-                }
-            })
-        };
-        let bounded_methods = event_buffer_methods(event_data_bound);
+        let bounded_methods = event_buffer_methods();
 
         event_reexports.push(quote! { pub use super::#ident; });
         parser_variants.push(quote! { #ident(super::events::#ident) });
@@ -5726,108 +5593,14 @@ fn is_unit_type(ty: &Type) -> bool {
     matches!(ty, Type::Tuple(tuple) if tuple.elems.is_empty())
 }
 
-fn path_matches(path: &syn::Path, expected: &[&str]) -> bool {
-    path.segments.len() == expected.len()
-        && path
-            .segments
-            .iter()
-            .zip(expected)
-            .all(|(segment, expected)| segment.ident == *expected)
-}
-
-fn is_canonical_address(path: &syn::Path) -> bool {
-    path_matches(path, &["anchor_lang", "Address"])
-        || path_matches(path, &["anchor_lang", "prelude", "Address"])
-        || path_matches(path, &["solana_address", "Address"])
-        || path_matches(path, &["solana_pubkey", "Pubkey"])
-}
-
-/// Conservative upper bound for the wire representation of a generated
-/// instruction argument list.
-///
-/// Rust layout is not the wire layout: dynamically sized values, padding, and
-/// length prefixes make `size_of::<T>()` unsuitable for sizing CPI buffers.
-/// Return `None` when the macro cannot prove a bound. The generated vector
-/// can grow as serialization writes into it.
-fn bounded_serialized_len(ty: &Type) -> Option<TokenStream2> {
-    match ty {
-        Type::Array(array) => {
-            let element = bounded_serialized_len(&array.elem)?;
-            let len = &array.len;
-            Some(quote! { (#element) * (#len) })
-        }
-        Type::Group(group) => bounded_serialized_len(&group.elem),
-        Type::Paren(paren) => bounded_serialized_len(&paren.elem),
-        Type::Tuple(tuple) => {
-            let elements = tuple
-                .elems
-                .iter()
-                .map(bounded_serialized_len)
-                .collect::<Option<Vec<_>>>()?;
-            Some(quote! { 0usize #(+ (#elements))* })
-        }
-        Type::Path(path) if path.qself.is_none() => {
-            let segment = path.path.segments.last()?;
-            let ident = segment.ident.to_string();
-            let fixed = if path.path.segments.len() == 1 {
-                match ident.as_str() {
-                    "bool" | "u8" | "i8" => Some(1usize),
-                    "u16" | "i16" => Some(2),
-                    "u32" | "i32" | "f32" | "char" => Some(4),
-                    "u64" | "i64" | "f64" => Some(8),
-                    "u128" | "i128" => Some(16),
-                    _ => None,
-                }
-            } else if is_canonical_address(&path.path) {
-                Some(32)
-            } else {
-                None
-            };
-            if let Some(bytes) = fixed {
-                return Some(quote! { #bytes });
-            }
-
-            let syn::PathArguments::AngleBracketed(arguments) = &segment.arguments else {
-                return None;
-            };
-            if ident == "Option"
-                || path_matches(&path.path, &["core", "option", "Option"])
-                || path_matches(&path.path, &["std", "option", "Option"])
-            {
-                let inner = arguments.args.iter().find_map(|argument| match argument {
-                    syn::GenericArgument::Type(ty) => Some(ty),
-                    _ => None,
-                })?;
-                let inner = bounded_serialized_len(inner)?;
-                return Some(quote! { 1usize + (#inner) });
-            }
-            None
-        }
-        _ => None,
-    }
-}
-
-fn bounded_fields_serialized_len(fields: &Fields) -> Option<TokenStream2> {
-    let fields = fields
-        .iter()
-        .map(|field| bounded_serialized_len(&field.ty))
-        .collect::<Option<Vec<_>>>()?;
-    Some(quote! { 0usize #(+ (#fields))* })
-}
-
-fn event_buffer_methods(event_data_bound: Option<TokenStream2>) -> TokenStream2 {
-    let event_capacity = event_data_bound.unwrap_or_else(|| quote! { 0 });
-    let event_cpi_capacity =
-        quote! { anchor_lang::event::EVENT_IX_TAG_LE.len() + (#event_capacity) };
-
+fn event_buffer_methods() -> TokenStream2 {
     quote! {
         #[doc(hidden)]
         pub fn __anchor_with_event_data<R>(
             &self,
             callback: impl FnOnce(&[u8]) -> anchor_lang::Result<R>,
         ) -> anchor_lang::Result<R> {
-            let mut data = anchor_lang::Vec::try_with_capacity(#event_capacity)
-                .map_err(|_| anchor_lang::Error::InvalidInstructionData)?;
+            let mut data = anchor_lang::Vec::new();
             anchor_lang::Event::try_write_data(self, &mut data)?;
             callback(data.as_slice())
         }
@@ -5837,8 +5610,7 @@ fn event_buffer_methods(event_data_bound: Option<TokenStream2>) -> TokenStream2 
             &self,
             callback: impl FnOnce(&[u8]) -> anchor_lang::Result<R>,
         ) -> anchor_lang::Result<R> {
-            let mut data = anchor_lang::Vec::try_with_capacity(#event_cpi_capacity)
-                .map_err(|_| anchor_lang::Error::InvalidInstructionData)?;
+            let mut data = anchor_lang::Vec::new();
             data.try_extend_from_slice(anchor_lang::event::EVENT_IX_TAG_LE)
                 .map_err(|_| anchor_lang::Error::InvalidInstructionData)?;
             anchor_lang::Event::try_write_data(self, &mut data)?;
@@ -6047,8 +5819,6 @@ fn process_handler(
     let extra_arg_names: Vec<_> = extra_args.iter().map(|(n, _)| *n).collect();
     let (extra_arg_types, has_ref_args) = args_meta(&extra_args);
     let extra_arg_types = &extra_arg_types;
-    let target_return_data_bound = return_type.as_ref().and_then(bounded_serialized_len);
-
     // Dispatch arm.
     let dispatch_arm = if let Some(discrim_bytes) = discrim_bytes {
         if discrim_bytes.len() == 1 {
@@ -6191,12 +5961,6 @@ fn process_handler(
     } else {
         (quote! {}, quote! {})
     };
-    let ix_discriminator_len = disc_literal_bytes.len();
-    let ix_data_bound = extra_arg_types
-        .iter()
-        .map(bounded_serialized_len)
-        .collect::<Option<Vec<_>>>()
-        .map(|bounds| quote! { #ix_discriminator_len #(+ (#bounds))* });
     let instruction_struct = quote! {
         #(#handler_cfg_attrs)*
         #[derive(anchor_lang::AnchorSerialize)]
@@ -6316,36 +6080,7 @@ fn process_handler(
             quote! { Ok(()) }
         };
         let target_ret_value = if let Some(return_ty) = return_type.as_ref() {
-            if let Some(bound) = target_return_data_bound {
-                quote! {
-                    let mut __return_bytes =
-                        [core::mem::MaybeUninit::<u8>::uninit(); #bound];
-                    let mut __return_program =
-                        core::mem::MaybeUninit::<anchor_lang::Address>::uninit();
-                    let __return_len = unsafe {
-                        anchor_lang::pinocchio::cpi::sol_get_return_data(
-                            __return_bytes.as_mut_ptr().cast::<u8>(),
-                            __return_bytes.len() as u64,
-                            __return_program.as_mut_ptr().cast::<u8>(),
-                        )
-                    } as usize;
-                    if __return_len == 0 || __return_len > __return_bytes.len() {
-                        return Err(anchor_lang::Error::InvalidInstructionData);
-                    }
-                    let __return_program = unsafe { __return_program.assume_init() };
-                    if !anchor_lang::address_eq(&__return_program, __ctx.program) {
-                        return Err(anchor_lang::Error::IncorrectProgramId);
-                    }
-                    let __return_bytes = unsafe {
-                        core::slice::from_raw_parts(
-                            __return_bytes.as_ptr().cast::<u8>(),
-                            __return_len,
-                        )
-                    };
-                    let __value: #return_ty = Return::deserialize(__return_bytes)?;
-                    Ok(Return { value: __value })
-                }
-            } else if has_ref_return {
+            if has_ref_return {
                 quote! {
                     let mut __raw_return_bytes =
                         [core::mem::MaybeUninit::<u8>::uninit(); anchor_lang::pinocchio::cpi::MAX_RETURN_DATA];
@@ -6380,12 +6115,12 @@ fn process_handler(
                 }
             } else {
                 quote! {
-                    let __return = anchor_lang::pinocchio::cpi::get_return_data()
+                    let (__return_program, __return_data) = anchor_lang::__private::get_return_data()
                         .ok_or(anchor_lang::Error::InvalidInstructionData)?;
-                    if !anchor_lang::address_eq(__return.program_id(), __ctx.program) {
+                    if !anchor_lang::address_eq(&__return_program, __ctx.program) {
                         return Err(anchor_lang::Error::IncorrectProgramId);
                     }
-                    let __value: #return_ty = Return::deserialize(__return.as_slice())?;
+                    let __value: #return_ty = Return::deserialize(__return_data.as_slice())?;
                     Ok(Return { value: __value })
                 }
             }
@@ -6395,13 +6130,11 @@ fn process_handler(
         let target_return_data_arg = has_ref_return.then(|| {
             quote! { __return_data: &'ix mut anchor_lang::Vec<u8>, }
         });
-        let ix_data_capacity = ix_data_bound.unwrap_or_else(|| quote! { 0 });
         let invoke = quote! {
             let __ix = super::instruction::#ix_struct_name {
                 #(#extra_arg_names,)*
             };
-            let mut __data = anchor_lang::Vec::try_with_capacity(#ix_data_capacity)
-                .map_err(|_| anchor_lang::Error::InvalidInstructionData)?;
+            let mut __data = anchor_lang::Vec::new();
             anchor_lang::InstructionData::try_write_data(&__ix, &mut __data)?;
             __ctx.invoke(__data.as_slice())?;
         };
@@ -6787,7 +6520,7 @@ fn impl_program(
                         anchor_lang::address_eq(__return_data.program_id(), &self.program),
                         "return data program id mismatch"
                     );
-                    anchor_lang::wincode::config::deserialize(
+                    anchor_lang::wincode::config::deserialize_exact(
                         __return_data.as_slice(),
                         anchor_lang::BORSH_CONFIG,
                     )
@@ -6811,7 +6544,7 @@ fn impl_program(
                         Dst = T,
                     >,
                 {
-                    anchor_lang::wincode::config::deserialize(
+                    anchor_lang::wincode::config::deserialize_exact(
                         bytes,
                         anchor_lang::BORSH_CONFIG,
                     )
@@ -7230,19 +6963,7 @@ pub fn event(attr: TokenStream, item: TokenStream) -> TokenStream {
         }
     };
 
-    let event_data_bound = match mode {
-        EventMode::Bytemuck => Some(quote! {
-            <Self as anchor_lang::Discriminator>::DISCRIMINATOR.len()
-                + ::core::mem::size_of::<Self>()
-        }),
-        EventMode::Wincode => bounded_fields_serialized_len(fields).map(|payload| {
-            quote! {
-                <Self as anchor_lang::Discriminator>::DISCRIMINATOR.len()
-                    + (#payload)
-            }
-        }),
-    };
-    let bounded_event_methods = event_buffer_methods(event_data_bound);
+    let bounded_event_methods = event_buffer_methods();
 
     match mode {
         EventMode::Wincode => TokenStream::from(quote! {
@@ -8409,8 +8130,8 @@ mod tests {
             "dynamic CPI uses runtime capacity: {generated}"
         );
         assert!(
-            generated.contains("Vec :: try_with_capacity"),
-            "wrapper must allocate its instruction buffer: {generated}"
+            generated.contains("Vec :: new"),
+            "wrapper must allocate its instruction buffer at runtime: {generated}"
         );
     }
 

@@ -16,6 +16,8 @@ The minor version will be incremented upon a breaking change and the patch versi
 
 ### Fixes
 
+- lang-v2: Remove obsolete serialized-size estimation and restore growable CPI/event buffers ([#5443](https://github.com/otter-sec/anchor/pull/5443)).
+
 ### Breaking
 
 - Anchor v2 removes `AccountLoader` and moves `AccountCursor` to the hidden macro support namespace.
