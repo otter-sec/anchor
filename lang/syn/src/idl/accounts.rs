@@ -328,7 +328,13 @@ fn parse_seed(seed: &syn::Expr, accounts: &AccountsStruct) -> Result<TokenStream
     let args = accounts.instruction_args().unwrap_or_default();
     match seed {
         syn::Expr::MethodCall(call) => {
-            let seed_path = SeedPath::new(seed)?;
+            let seed_path = SeedPath::new(seed, |name| {
+                !args.contains_key(name)
+                    && accounts.fields.iter().any(|field| {
+                        matches!(field, AccountField::Field(field)
+                            if field.ident == name && matches!(field.ty, Ty::AccountLoader(_)))
+                    })
+            })?;
 
             if args.contains_key(&seed_path.name) {
                 let path = seed_path.path();
@@ -484,7 +490,10 @@ struct SeedPath {
 
 impl SeedPath {
     /// Extract the seed path from a single seed expression.
-    fn new(seed: &syn::Expr) -> Result<Self> {
+    ///
+    /// `is_account_loader` tells whether the seed name is an `AccountLoader`
+    /// field, whose `load()?` accessors the path continues through.
+    fn new(seed: &syn::Expr, is_account_loader: impl Fn(&str) -> bool) -> Result<Self> {
         // Convert the seed into the raw string representation.
         let seed_str = seed.to_token_stream().to_string();
 
@@ -497,7 +506,10 @@ impl SeedPath {
         }
 
         // Break up the seed into each subfield component.
-        let mut components = seed_str.split('.').collect::<Vec<_>>();
+        let mut components = seed_str
+            .split('.')
+            .map(|component| component.split_whitespace().collect::<String>())
+            .collect::<Vec<_>>();
         if components.len() <= 1 {
             return Err(syn::Error::new_spanned(
                 seed,
@@ -506,7 +518,18 @@ impl SeedPath {
         }
 
         // The name of the variable (or field).
-        let name = components.remove(0).to_owned();
+        let name = components.remove(0);
+
+        // The path continues into the zero-copy account data, e.g.
+        // `pool.load()?.mint` is `pool.mint`
+        if is_account_loader(&name)
+            && matches!(
+                components.first().map(String::as_str),
+                Some("load()?" | "load_mut()?" | "load_init()?")
+            )
+        {
+            components.remove(0);
+        }
 
         // The path to the seed (only if the `name` type is a struct).
         let mut path = Vec::new();
@@ -515,7 +538,7 @@ impl SeedPath {
             if subfield.contains("()") {
                 break;
             }
-            path.push(subfield.into());
+            path.push(subfield);
         }
         if matches!(path.first().map(String::as_str), Some("key" | "key()")) && path.len() == 1 {
             path.clear();
@@ -665,5 +688,96 @@ mod tests {
                 expected.to_token_stream().to_string(),
             );
         }
+    }
+
+    fn account_seed(path: &str, account: Option<&str>) -> String {
+        let idl = get_idl_module_path();
+        let account = match account {
+            Some(name) => quote! { Some(#name.into()) },
+            None => quote! { None },
+        };
+        quote! {
+            #idl::IdlSeed::Account(
+                #idl::IdlSeedAccount {
+                    path: #path.into(),
+                    account: #account,
+                }
+            )
+        }
+        .to_string()
+    }
+
+    fn arg_seed(path: &str) -> String {
+        let idl = get_idl_module_path();
+        quote! {
+            #idl::IdlSeed::Arg(
+                #idl::IdlSeedArg {
+                    path: #path.into(),
+                }
+            )
+        }
+        .to_string()
+    }
+
+    /// Check the seeds that `parse_seed` generates next to an `AccountLoader`
+    /// field `pool`, an `Account` field `user` and an instruction argument
+    /// `arg`.
+    fn assert_seeds(cases: &[(syn::Expr, String)]) {
+        let accounts: AccountsStruct = parse_quote! {
+            #[instruction(arg: Data)]
+            pub struct Seeds<'info> {
+                pub pool: AccountLoader<'info, ZeroCopyPool>,
+                pub user: Account<'info, User>,
+            }
+        };
+        let actual = cases
+            .iter()
+            .map(|(seed, _)| parse_seed(seed, &accounts).unwrap().to_string())
+            .collect::<Vec<_>>();
+        let expected = cases
+            .iter()
+            .map(|(_, seed)| seed.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn account_loader_seeds_continue_through_load() {
+        let pool_mint = account_seed("pool.mint", Some("ZeroCopyPool"));
+        assert_seeds(&[
+            (parse_quote!(pool.load()?.mint.as_ref()), pool_mint.clone()),
+            (
+                parse_quote!(pool.load_mut()?.mint.as_ref()),
+                pool_mint.clone(),
+            ),
+            (parse_quote!(pool.load_init()?.mint.as_ref()), pool_mint),
+            (
+                parse_quote!(pool.load()?.config.mint.as_ref()),
+                account_seed("pool.config.mint", Some("ZeroCopyPool")),
+            ),
+        ]);
+    }
+
+    #[test]
+    fn seeds_stop_at_other_method_calls() {
+        assert_seeds(&[
+            (
+                parse_quote!(pool.to_account_info().key.as_ref()),
+                account_seed("pool", None),
+            ),
+            (
+                parse_quote!(user.key().as_ref()),
+                account_seed("user", None),
+            ),
+            (
+                parse_quote!(user.load()?.mint.as_ref()),
+                account_seed("user", None),
+            ),
+            (parse_quote!(arg.load()?.mint.as_ref()), arg_seed("arg")),
+            (
+                parse_quote!(pool.config.load()?.mint.as_ref()),
+                account_seed("pool.config", Some("ZeroCopyPool")),
+            ),
+        ]);
     }
 }

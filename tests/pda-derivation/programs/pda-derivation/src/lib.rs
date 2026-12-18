@@ -79,6 +79,15 @@ pub mod pda_derivation {
     pub fn seeds_program_arg(_ctx: Context<SeedsProgramArg>, _some_program: Pubkey) -> Result<()> {
         Ok(())
     }
+
+    pub fn init_zero_copy_base(ctx: Context<InitZeroCopyBase>, data_key: Pubkey) -> Result<()> {
+        ctx.accounts.base.load_init()?.base_data_key = data_key;
+        Ok(())
+    }
+
+    pub fn zero_copy_account_seed(_ctx: Context<ZeroCopyAccountSeed>) -> Result<()> {
+        Ok(())
+    }
 }
 
 #[derive(Accounts)]
@@ -280,6 +289,27 @@ pub struct SeedsProgramArg<'info> {
     pub pda: UncheckedAccount<'info>,
 }
 
+#[derive(Accounts)]
+pub struct InitZeroCopyBase<'info> {
+    #[account(
+        init,
+        payer = payer,
+        space = 8 + std::mem::size_of::<ZeroCopyBaseAccount>(),
+    )]
+    pub base: AccountLoader<'info, ZeroCopyBaseAccount>,
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct ZeroCopyAccountSeed<'info> {
+    pub base: AccountLoader<'info, ZeroCopyBaseAccount>,
+    #[account(seeds = [b"zero-copy", base.load()?.base_data_key.as_ref()], bump)]
+    /// CHECK: Only the address is checked, through the seeds
+    pub pda: UncheckedAccount<'info>,
+}
+
 #[account]
 pub struct MyAccount {
     data: u64,
@@ -288,5 +318,10 @@ pub struct MyAccount {
 #[account]
 pub struct BaseAccount {
     base_data: u64,
+    base_data_key: Pubkey,
+}
+
+#[account(zero_copy)]
+pub struct ZeroCopyBaseAccount {
     base_data_key: Pubkey,
 }
