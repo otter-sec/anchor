@@ -6385,12 +6385,33 @@ fn process_handler(
                 }
             } else {
                 quote! {
-                    let __return = anchor_lang::pinocchio::cpi::get_return_data()
-                        .ok_or(anchor_lang::Error::InvalidInstructionData)?;
-                    if !anchor_lang::address_eq(__return.program_id(), __ctx.program) {
+                    let mut __return_bytes: anchor_lang::Vec<u8> = anchor_lang::Vec::try_with_capacity(
+                        anchor_lang::pinocchio::cpi::MAX_RETURN_DATA,
+                    )
+                    .map_err(|_| anchor_lang::Error::InvalidInstructionData)?;
+                    unsafe {
+                        __return_bytes.set_len(anchor_lang::pinocchio::cpi::MAX_RETURN_DATA);
+                    }
+                    let mut __return_program =
+                        core::mem::MaybeUninit::<anchor_lang::Address>::uninit();
+                    let __return_len = unsafe {
+                        anchor_lang::pinocchio::cpi::sol_get_return_data(
+                            __return_bytes.as_mut_ptr().cast::<u8>(),
+                            __return_bytes.len() as u64,
+                            __return_program.as_mut_ptr().cast::<u8>(),
+                        )
+                    } as usize;
+                    if __return_len == 0 || __return_len > __return_bytes.len() {
+                        return Err(anchor_lang::Error::InvalidInstructionData);
+                    }
+                    let __return_program = unsafe { __return_program.assume_init() };
+                    if !anchor_lang::address_eq(&__return_program, __ctx.program) {
                         return Err(anchor_lang::Error::IncorrectProgramId);
                     }
-                    let __value: #return_ty = Return::deserialize(__return.as_slice())?;
+                    unsafe {
+                        __return_bytes.set_len(__return_len);
+                    }
+                    let __value: #return_ty = Return::deserialize(__return_bytes.as_slice())?;
                     Ok(Return { value: __value })
                 }
             }
