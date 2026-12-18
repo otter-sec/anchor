@@ -4,6 +4,7 @@ import {
   IdlInstructionAccountItem,
   isCompositeAccounts,
 } from "../../idl.js";
+import { Context, splitArgsAndCtx } from "../context.js";
 import { SimulateFn } from "./simulate.js";
 import {
   AllInstructions,
@@ -11,7 +12,7 @@ import {
   MakeInstructionsNamespace,
 } from "./types";
 import { IdlCoder } from "../../coder/borsh/idl";
-import { decode } from "../../utils/bytes/base64";
+import { decode as decodeBase64 } from "../../utils/bytes/base64";
 
 export default class ViewFactory {
   public static build<IDL extends Idl, I extends AllInstructions<IDL>>(
@@ -25,25 +26,57 @@ export default class ViewFactory {
     if (isWritable || !hasReturn) return;
 
     const view: ViewFn<IDL> = async (...args) => {
-      let simulationResult = await simulateFn(...args);
-      const returnPrefix = `Program return: ${programId} `;
-      let returnLog = simulationResult.raw.find((l) =>
-        l.startsWith(returnPrefix)
-      );
-      if (!returnLog) {
+      const [, ctx] = splitArgsAndCtx(idlIx, [...args]);
+      const { raw } = await simulateFn(...args);
+      const returnData = findViewReturn(raw, programId, ctx);
+      if (returnData === undefined) {
         throw new Error("View expected return log");
       }
 
-      let returnData = decode(returnLog.slice(returnPrefix.length));
       let returnType = idlIx.returns;
       if (!returnType) {
         throw new Error("View expected return type");
       }
 
       const coder = IdlCoder.fieldLayout({ type: returnType }, idl.types);
-      return coder.decode(returnData);
+      return coder.decode(decodeBase64(returnData));
     };
     return view;
+  }
+}
+
+function findViewReturn(
+  logs: readonly string[],
+  programId: PublicKey,
+  ctx: Context
+): string | undefined {
+  const program = `Program ${programId}`;
+  const invoke = `${program} invoke [1]`;
+  const prefix = `Program return: ${programId} `;
+  const pre = ctx.preInstructions ?? ctx.instructions ?? [];
+
+  // Preserve single-instruction simulations without invocation markers.
+  if (!pre.length && !ctx.postInstructions?.length && !logs.includes(invoke)) {
+    return logs.find((log) => log.startsWith(prefix))?.slice(prefix.length);
+  }
+
+  // Count top-level calls, since a pre-instruction may not return anything.
+  const skip = pre.filter((ix) => ix.programId.equals(programId)).length;
+  let calls = 0;
+  let depth = 0;
+  for (const log of logs) {
+    if (depth === 0) {
+      if (log === invoke && calls++ === skip) depth = 1;
+    } else if (log.startsWith(`${program} invoke [`)) {
+      depth++;
+    } else if (
+      log === `${program} success` ||
+      log.startsWith(`${program} failed:`)
+    ) {
+      if (--depth === 0) break;
+    } else if (depth === 1 && log.startsWith(prefix)) {
+      return log.slice(prefix.length);
+    }
   }
 }
 
