@@ -1,6 +1,7 @@
 import { bs58, utf8 } from "./utils/bytes/index.js";
 import { Inflate } from "pako";
 import { toCamelCase } from "./utils/case.js";
+import { asBuffer } from "./utils/bytes/buffer.js";
 import { Buffer } from "buffer";
 import { PublicKey } from "@solana/web3.js";
 
@@ -493,7 +494,7 @@ export function decodeIdlAccountRaw(data: Buffer) {
     format,
     dataSource,
     dataLength,
-    data: data.subarray(offset, offset + dataLength),
+    data: asBuffer(data.subarray(offset, offset + dataLength)),
   };
 }
 
