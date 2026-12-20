@@ -19,3 +19,19 @@ export function associatedAddress({
     ASSOCIATED_PROGRAM_ID
   )[0];
 }
+
+// Derive an Associated Token Account supporting off-curve PQ PDA owners.
+export function associatedAddressPQ({
+  mint,
+  owner,
+  tokenProgramId = TOKEN_PROGRAM_ID,
+}: {
+  mint: PublicKey;
+  owner: PublicKey;
+  tokenProgramId?: PublicKey;
+}): PublicKey {
+  return PublicKey.findProgramAddressSync(
+    [owner.toBuffer(), tokenProgramId.toBuffer(), mint.toBuffer()],
+    ASSOCIATED_PROGRAM_ID
+  )[0];
+}
