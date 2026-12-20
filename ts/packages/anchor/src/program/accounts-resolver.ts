@@ -17,7 +17,7 @@ import {
 } from "../idl.js";
 import { AllInstructions } from "./namespace/types.js";
 import Provider from "../provider.js";
-import { AccountNamespace } from "./namespace/account.js";
+import { AccountClient, AccountNamespace } from "./namespace/account.js";
 import { BorshAccountsCoder } from "src/coder/index.js";
 import { decodeTokenAccount } from "./token-account-layout";
 import { Address, Program, translateAddress } from "./index.js";
@@ -658,7 +658,7 @@ export class AccountsResolver<IDL extends Idl> {
 
 // TODO: this should be configurable to avoid unnecessary requests.
 class AccountStore<IDL extends Idl> {
-  private _cache = new Map<string, any>();
+  private _cache = new Map<string, Promise<any>>();
   private _idls: Record<string, AccountNamespace<any>> = {};
 
   constructor(
@@ -678,32 +678,41 @@ class AccountStore<IDL extends Idl> {
     programId?: PublicKey;
   }): Promise<T> {
     const address = publicKey.toBase58();
-    if (!this._cache.has(address)) {
-      const accountInfo = await this._provider.connection.getAccountInfo(
-        publicKey
-      );
-      if (accountInfo === null) {
-        throw new Error(`Account not found: ${address}`);
-      }
+    const cached = this._cache.get(address);
+    if (cached) return cached;
 
-      if (name === "tokenAccount") {
-        const account = decodeTokenAccount(accountInfo.data);
-        this._cache.set(address, account);
-      } else {
-        const accounts = await this.getAccountsNs(accountInfo.owner);
-        if (accounts) {
-          const accountNs = Object.values(accounts)[0] as any;
-          if (accountNs) {
-            const account = (
-              accountNs.coder.accounts as BorshAccountsCoder
-            ).decodeAny(accountInfo.data);
-            this._cache.set(address, account);
-          }
-        }
-      }
+    // Concurrent seeds must read fields from the same account snapshot.
+    const pending = this.loadAccount(publicKey, name);
+    this._cache.set(address, pending);
+    let account;
+    try {
+      account = await pending;
+      return account;
+    } finally {
+      // Allow the next resolution pass to retry failed or missing lookups.
+      if (account === undefined) this._cache.delete(address);
+    }
+  }
+
+  private async loadAccount(publicKey: PublicKey, name?: string) {
+    const accountInfo = await this._provider.connection.getAccountInfo(
+      publicKey
+    );
+    if (accountInfo === null) {
+      throw new Error(`Account not found: ${publicKey}`);
     }
 
-    return this._cache.get(address);
+    if (name === "tokenAccount") {
+      return decodeTokenAccount(accountInfo.data);
+    }
+
+    const accounts = await this.getAccountsNs(accountInfo.owner);
+    const accountNs = accounts && (Object.values(accounts)[0] as AccountClient);
+    if (accountNs) {
+      return (accountNs.coder.accounts as BorshAccountsCoder).decodeAny(
+        accountInfo.data
+      );
+    }
   }
 
   private async getAccountsNs(

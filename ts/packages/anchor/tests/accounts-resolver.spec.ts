@@ -233,6 +233,65 @@ describe("AccountsResolver", () => {
     expect(err.message).toMatch(/`badPda`: Unable to find argument for seed/);
   });
 
+  it.each([false, true])(
+    "reads both PDA seeds from one account snapshot (retry: %s)",
+    async (retry) => {
+      const programId = new PublicKey(
+        "Test111111111111111111111111111111111111111"
+      );
+      const accounts: Record<string, PublicKey> = { token: PublicKey.default };
+      const snapshot = (amount: number, delegated: number) => {
+        const data = Buffer.alloc(165);
+        data.writeBigUInt64LE(BigInt(amount), 64);
+        data.writeBigUInt64LE(BigInt(delegated), 121);
+        return { data };
+      };
+      const getAccountInfo = jest.fn();
+      if (retry) getAccountInfo.mockRejectedValueOnce(new Error("RPC timeout"));
+      getAccountInfo
+        .mockResolvedValueOnce(snapshot(10, 3))
+        .mockResolvedValue(snapshot(20, 5));
+
+      const resolver = new AccountsResolver<Idl>(
+        [],
+        accounts,
+        { connection: { getAccountInfo } } as any,
+        programId,
+        {
+          name: "transfer",
+          discriminator: [],
+          args: [],
+          accounts: [
+            { name: "token" },
+            {
+              name: "pda",
+              pda: {
+                seeds: ["token.amount", "token.delegatedAmount"].map(
+                  (path) => ({
+                    kind: "account",
+                    path,
+                    account: "tokenAccount",
+                  })
+                ),
+              },
+            },
+          ],
+        },
+        {},
+        []
+      );
+
+      await resolver.resolve();
+
+      const [expected] = PublicKey.findProgramAddressSync(
+        [10, 3].map((n) => new BN(n).toArrayLike(Buffer, "le", 8)),
+        programId
+      );
+      expect(accounts.pda).toEqual(expected);
+      expect(getAccountInfo).toHaveBeenCalledTimes(retry ? 2 : 1);
+    }
+  );
+
   it("resolves token account delegatedAmount seed", async () => {
     const tokenAccountPubkey = new PublicKey(
       "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
