@@ -145,10 +145,12 @@ Cluster Endpoints:
 ## Deploy
 
 ```shell
-anchor deploy
+anchor program deploy
 ```
 
-Deploys all programs in the workspace to the configured cluster.
+Deploys all programs in the workspace to the configured cluster. Pass
+`-p <program-name>` to deploy one workspace program, or the path to a `.so`
+file.
 
 On mainnet, a deploy without `--security-metadata` prints a warning and
 continues. A deploy counts as mainnet when the configured cluster is
@@ -157,8 +159,10 @@ mainnet, or when the RPC host contains `mainnet`. `anchor program deploy
 contains default values.
 
 <Callout title="Tip">
-  This is different from the `solana program deploy` command, because every time
-  it's run it will generate a _new_ program address.
+  Each program is deployed to the address of
+  `target/deploy/<program-name>-keypair.json`. If a program already exists at
+  that address, `anchor program deploy` upgrades it, so the configured wallet
+  must be its upgrade authority.
 </Callout>
 
 ## Expand
@@ -308,21 +312,6 @@ the requested languages. The supported language values are `js`, `js-umi`,
 Codama client generation can also run automatically after `anchor build` when
 `[clients] auto = true` is set in `Anchor.toml`.
 
-## Codama
-
-```shell
-anchor codama convert <target/idl/program.json> --out <codama-idl.json>
-anchor codama generate -l rust,js -p clients <target/idl/program.json>
-```
-
-`anchor codama convert` converts an Anchor IDL into a Codama IDL. `anchor
-codama generate` converts the IDL and invokes the Codama renderer packages for
-the requested languages. The supported language values are `js`, `js-umi`,
-`rust`, and `go`.
-
-Codama client generation can also run automatically after `anchor build` when
-`[clients] auto = true` is set in `Anchor.toml`.
-
 ## Security Fetch
 
 ```shell
@@ -374,6 +363,31 @@ anchor init --anchor-version v2  # Anchor v2 Rust templates
 The selected Anchor version controls the generated Rust program and Rust test
 template dependencies. V2 templates use the `anchor-next` git dependencies until
 the v2 crates are published.
+
+## Wallet Commands
+
+### Keygen
+
+Generate a disposable local wallet, print its public key, and verify that the
+keypair can sign for that public key.
+
+```shell
+anchor keygen new --silent --no-passphrase --outfile ./example-wallet.json
+anchor keygen pubkey ./example-wallet.json
+anchor keygen verify "$(anchor keygen pubkey ./example-wallet.json)" ./example-wallet.json
+```
+
+Keep the keypair file private. The public key is safe to share.
+
+### Address
+
+Print the public key of the configured wallet. Use `--provider.wallet` to read a
+different keypair file.
+
+```shell
+anchor address
+anchor address --provider.wallet ./example-wallet.json
+```
 
 ## Keys
 
@@ -504,10 +518,12 @@ collected under `target/coverage/traces`.
 ## Upgrade
 
 ```shell
-anchor upgrade <target/deploy/program.so> --program-id <program-id>
+anchor program upgrade <program-id> --program-filepath <target/deploy/program.so>
 ```
 
 Uses Solana's upgradeable BPF loader to upgrade the on chain program code.
+Without `--program-filepath`, the program is found in the workspace (use
+`-p <program-name>` to pick one).
 
 ## Verify
 

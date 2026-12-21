@@ -238,8 +238,11 @@ pub fn account(
                     }
 
                     fn try_deserialize_unchecked(buf: &mut &[u8]) -> anchor_lang::Result<Self> {
-                        let data: &[u8] = &buf[#disc.len()..];
-                        Ok(anchor_lang::__private::bytemuck::pod_read_unaligned(data))
+                        let data = buf
+                            .get(#disc.len()..)
+                            .ok_or(anchor_lang::error::ErrorCode::AccountDidNotDeserialize)?;
+                        anchor_lang::__private::bytemuck::try_pod_read_unaligned(data)
+                            .map_err(|_| anchor_lang::error::ErrorCode::AccountDidNotDeserialize.into())
                     }
                 }
 

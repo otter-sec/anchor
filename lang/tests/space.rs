@@ -27,6 +27,13 @@ pub enum TestBasicEnum {
     },
 }
 
+#[derive(InitSpace)]
+pub enum TestGenericEnum<T: Space, const N: usize> {
+    Empty,
+    Value(T),
+    Bytes([u8; N]),
+}
+
 #[account]
 #[derive(InitSpace)]
 pub struct TestEmptyAccount {}
@@ -246,6 +253,12 @@ fn test_zero_copy_struct() {
 #[test]
 fn test_basic_enum() {
     assert_eq!(TestBasicEnum::INIT_SPACE, 1 + 14);
+}
+
+#[test]
+fn test_generic_enum() {
+    assert_eq!(TestGenericEnum::<u64, 4>::INIT_SPACE, 1 + 8);
+    assert_eq!(TestGenericEnum::<u16, 32>::INIT_SPACE, 1 + 32);
 }
 
 #[test]
