@@ -1,6 +1,13 @@
 import { Buffer } from "buffer";
 import BN from "bn.js";
-import { BorshCoder, Idl } from "../src";
+import {
+  BorshCoder,
+  FORMAT_JSON,
+  Idl,
+  MetadataEncoding,
+  decodeIdlAccountRaw,
+  decodeMetadataData,
+} from "../src";
 import { asBuffer } from "../src/utils/bytes/buffer";
 
 // Hermes (React Native) ignores `Symbol.species` for typed arrays. A
@@ -98,6 +105,23 @@ describe("React Native (Hermes) Buffer#subarray", () => {
     const decoded = coder.events.decode(log.toString("base64"));
     expect(decoded?.name).toBe("Bumped");
     expect(decoded?.data.count).toBe(7);
+  });
+
+  it("returns raw IDL account data as a Buffer", () => {
+    // Metadata account header, then the data length and padding.
+    const payload = Buffer.from([0xde, 0xad, 0xbe, 0xef]);
+    const account = Buffer.alloc(96 + payload.length);
+    account.writeUInt8(2, 0); // metadata account discriminator
+    account.write("idl", 67); // seed
+    account.writeUInt8(MetadataEncoding.None, 83);
+    account.writeUInt8(FORMAT_JSON, 85);
+    account.writeUInt32LE(payload.length, 87);
+    account.set(payload, 96);
+
+    const { data } = decodeIdlAccountRaw(account);
+    expect(Buffer.isBuffer(data)).toBe(true);
+    expect(decodeMetadataData(data, MetadataEncoding.None)).toBe("deadbeef");
+    expect(decodeMetadataData(data, MetadataEncoding.Base64)).toBe("3q2+7w==");
   });
 });
 
