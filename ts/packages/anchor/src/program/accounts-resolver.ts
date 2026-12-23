@@ -659,6 +659,7 @@ export class AccountsResolver<IDL extends Idl> {
 // TODO: this should be configurable to avoid unnecessary requests.
 class AccountStore<IDL extends Idl> {
   private _cache = new Map<string, any>();
+  private _inFlight = new Map<string, Promise<any>>();
   private _idls: Record<string, AccountNamespace<any>> = {};
 
   constructor(
@@ -678,32 +679,55 @@ class AccountStore<IDL extends Idl> {
     programId?: PublicKey;
   }): Promise<T> {
     const address = publicKey.toBase58();
-    if (!this._cache.has(address)) {
-      const accountInfo = await this._provider.connection.getAccountInfo(
-        publicKey
-      );
-      if (accountInfo === null) {
-        throw new Error(`Account not found: ${address}`);
-      }
+    if (this._cache.has(address)) {
+      return this._cache.get(address);
+    }
 
-      if (name === "tokenAccount") {
-        const account = decodeTokenAccount(accountInfo.data);
+    const inFlight = this._inFlight.get(address);
+    if (inFlight) {
+      return inFlight;
+    }
+
+    const promise = this._fetchAndCacheAccount<T>(publicKey, address, name);
+    this._inFlight.set(address, promise);
+    try {
+      return await promise;
+    } finally {
+      this._inFlight.delete(address);
+    }
+  }
+
+  private async _fetchAndCacheAccount<T>(
+    publicKey: PublicKey,
+    address: string,
+    name?: string
+  ): Promise<T> {
+    const accountInfo = await this._provider.connection.getAccountInfo(
+      publicKey
+    );
+    if (accountInfo === null) {
+      throw new Error(`Account not found: ${address}`);
+    }
+
+    if (name === "tokenAccount") {
+      const account = decodeTokenAccount(accountInfo.data);
+      this._cache.set(address, account);
+      return account as T;
+    }
+
+    const accounts = await this.getAccountsNs(accountInfo.owner);
+    if (accounts) {
+      const accountNs = Object.values(accounts)[0] as any;
+      if (accountNs) {
+        const account = (
+          accountNs.coder.accounts as BorshAccountsCoder
+        ).decodeAny(accountInfo.data);
         this._cache.set(address, account);
-      } else {
-        const accounts = await this.getAccountsNs(accountInfo.owner);
-        if (accounts) {
-          const accountNs = Object.values(accounts)[0] as any;
-          if (accountNs) {
-            const account = (
-              accountNs.coder.accounts as BorshAccountsCoder
-            ).decodeAny(accountInfo.data);
-            this._cache.set(address, account);
-          }
-        }
+        return account as T;
       }
     }
 
-    return this._cache.get(address);
+    return undefined as T;
   }
 
   private async getAccountsNs(

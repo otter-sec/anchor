@@ -2,7 +2,12 @@ import { PublicKey } from "@solana/web3.js";
 import BN from "bn.js";
 
 import { AccountsResolver } from "../src/program/accounts-resolver";
-import { Idl } from "../src";
+import { Idl, Program } from "../src";
+
+// Jest 27 does not expose Node's structuredClone in its test environment.
+if (typeof globalThis.structuredClone !== "function") {
+  globalThis.structuredClone = (value) => JSON.parse(JSON.stringify(value));
+}
 
 // When a PDA seed references an instruction argument whose name doesn't match
 // the function's parameter name (and therefore isn't present in the IDL
@@ -313,6 +318,120 @@ describe("AccountsResolver", () => {
       tokenAccount: tokenAccountPubkey,
       pda: expectedPda,
     });
+  });
+
+  function makeTwoSeedIdl(programId: PublicKey, discriminator: number[]): Idl {
+    return {
+      address: programId.toBase58(),
+      metadata: { name: "test", version: "0.0.0", spec: "0.1.0" },
+      instructions: [
+        {
+          name: "check",
+          discriminator: [0, 0, 0, 0, 0, 0, 0, 0],
+          args: [],
+          accounts: [
+            { name: "base" },
+            {
+              name: "pda",
+              pda: {
+                seeds: [
+                  { kind: "account", path: "base.x", account: "Base" },
+                  { kind: "account", path: "base.y", account: "Base" },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+      accounts: [{ name: "Base", discriminator }],
+      types: [
+        {
+          name: "Base",
+          type: {
+            kind: "struct",
+            fields: [
+              { name: "x", type: "u8" },
+              { name: "y", type: "u8" },
+            ],
+          },
+        },
+      ],
+    };
+  }
+
+  it("deduplicates concurrent RPC reads for PDA seeds from the same account", async () => {
+    const programId = new PublicKey(
+      "Test111111111111111111111111111111111111111"
+    );
+    const base = new PublicKey("11111111111111111111111111111112");
+    const discriminator = [1, 2, 3, 4, 5, 6, 7, 8];
+    const idl = makeTwoSeedIdl(programId, discriminator);
+
+    const getAccountInfo = jest
+      .fn()
+      .mockResolvedValueOnce({
+        owner: programId,
+        data: Buffer.from([...discriminator, 10, 3]),
+        executable: false,
+        lamports: 1,
+      })
+      .mockResolvedValueOnce({
+        owner: programId,
+        data: Buffer.from([...discriminator, 20, 5]),
+        executable: false,
+        lamports: 1,
+      });
+
+    const program = new Program(idl, { connection: { getAccountInfo } } as any);
+    const pubkeys = await program.methods.check().accounts({ base }).pubkeys();
+
+    const [expectedPda] = PublicKey.findProgramAddressSync(
+      [Buffer.from([10]), Buffer.from([3])],
+      programId
+    );
+    expect(getAccountInfo).toHaveBeenCalledTimes(1);
+    expect(pubkeys.pda).toEqual(expectedPda);
+  });
+
+  it("clears in-flight entry if a concurrent fetch fails so later resolution can retry", async () => {
+    const programId = new PublicKey(
+      "Test111111111111111111111111111111111111111"
+    );
+    const base = new PublicKey("11111111111111111111111111111112");
+    const discriminator = [1, 2, 3, 4, 5, 6, 7, 8];
+    const idl = makeTwoSeedIdl(programId, discriminator);
+
+    const getAccountInfo = jest
+      .fn()
+      .mockRejectedValueOnce(new Error("transient rpc error"))
+      .mockResolvedValueOnce({
+        owner: programId,
+        data: Buffer.from([...discriminator, 10, 3]),
+        executable: false,
+        lamports: 1,
+      });
+
+    const program = new Program(idl, { connection: { getAccountInfo } } as any);
+    const accounts: Record<string, PublicKey> = { base };
+    const resolver = new AccountsResolver(
+      [],
+      accounts,
+      program.provider,
+      programId,
+      program.idl.instructions[0] as any,
+      program.account,
+      program.idl.types ?? []
+    );
+
+    // Pass 1 fails with a transient RPC error; pass 2 retries and succeeds.
+    await resolver.resolve();
+
+    const [expectedPda] = PublicKey.findProgramAddressSync(
+      [Buffer.from([10]), Buffer.from([3])],
+      programId
+    );
+    expect(getAccountInfo).toHaveBeenCalledTimes(2);
+    expect(accounts.pda).toEqual(expectedPda);
   });
 });
 
