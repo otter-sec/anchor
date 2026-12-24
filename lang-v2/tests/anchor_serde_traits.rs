@@ -158,6 +158,18 @@ fn anchor_string_round_trips_and_rejects_invalid_utf8() {
 }
 
 #[test]
+fn anchor_string_supports_host_string_interop() {
+    let value: AnchorString = "hello".into();
+    assert_eq!(
+        <AnchorString as core::borrow::Borrow<str>>::borrow(&value),
+        "hello"
+    );
+
+    let host: std::string::String = value.into();
+    assert_eq!(host, "hello");
+}
+
+#[test]
 fn derives_satisfy_the_traits() {
     assert_serialize::<Uploaded>();
     assert_deserialize::<Uploaded>();
