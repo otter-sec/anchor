@@ -4903,18 +4903,10 @@ fn declare_idl_type_to_tokens_with_generics(
                     "BTreeMap requires key and value types",
                 ));
             }
-            let key = declare_idl_generic_arg_to_tokens(
-                &generics[0],
-                span,
-                const_generic_names,
-                target,
-            )?;
-            let value = declare_idl_generic_arg_to_tokens(
-                &generics[1],
-                span,
-                const_generic_names,
-                target,
-            )?;
+            let key =
+                declare_idl_generic_arg_to_tokens(&generics[0], span, const_generic_names, target)?;
+            let value =
+                declare_idl_generic_arg_to_tokens(&generics[1], span, const_generic_names, target)?;
             return Ok(if target {
                 quote! { anchor_lang::__alloc::collections::BTreeMap<#key, #value> }
             } else {
@@ -4929,12 +4921,8 @@ fn declare_idl_type_to_tokens_with_generics(
             if generics.len() != 1 {
                 return Err(syn::Error::new(span, "BTreeSet requires an element type"));
             }
-            let element = declare_idl_generic_arg_to_tokens(
-                &generics[0],
-                span,
-                const_generic_names,
-                target,
-            )?;
+            let element =
+                declare_idl_generic_arg_to_tokens(&generics[0], span, const_generic_names, target)?;
             return Ok(if target {
                 quote! { anchor_lang::__alloc::collections::BTreeSet<#element> }
             } else {
@@ -4990,12 +4978,8 @@ fn declare_idl_type_to_tokens_with_generics(
                 "IDL array type must have two elements",
             ));
         }
-        let inner = declare_idl_type_to_tokens_with_generics(
-            &array[0],
-            span,
-            const_generic_names,
-            target,
-        )?;
+        let inner =
+            declare_idl_type_to_tokens_with_generics(&array[0], span, const_generic_names, target)?;
         let len = declare_idl_array_len_to_tokens(&array[1], span)?;
         return Ok(quote! { [#inner; #len] });
     }
