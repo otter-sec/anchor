@@ -27,6 +27,8 @@ const PLACEHOLDER_KEY: &str = "__anchor_private_placeholder";
 
 /// A part of the IDL JSON that is filled in when the IDL is built.
 enum Placeholder {
+    /// JSON computed from the compiled layout during host IDL generation.
+    Json(TokenStream2),
     /// An array length expression.
     Len(Expr),
     /// A const generic value whose runtime expression must be rendered as JSON.
@@ -312,6 +314,7 @@ impl<'a> TypeLowerer<'a> {
                 });
             }
             steps.push(match &self.placeholders[index] {
+                Placeholder::Json(expr) => quote! { __s.push_str(&(#expr)); },
                 Placeholder::Len(expr) => quote! {
                     __s.push_str(
                         &anchor_lang::__idl::string::ToString::to_string(&((#expr) as usize))
@@ -889,6 +892,48 @@ pub fn build_struct_type_def_emission(
     build_joined_type_def_emission(header, suffix, &field_pushes)
 }
 
+/// IDLs have no representation for arbitrary Rust validity predicates or
+/// explicit enum discriminants. Describe the named fields by their storage
+/// so generated clients keep the exact account layout.
+pub fn build_checked_account_type_def_emission(
+    name: &str,
+    docs: &[String],
+    fields: &syn::Fields,
+    repr: BytemuckRepr,
+    generics: &Generics,
+) -> TokenStream2 {
+    let mut layout = TypeLowerer::default();
+    let mut def = build_type_def_header(name, docs, TypeKind::BytemuckRepr(repr), generics);
+    if !repr.packed {
+        def["repr"]["align"] =
+            layout.lower_array_len(&syn::parse_quote!(::core::mem::align_of::<Self>()));
+    }
+    let field_pushes = fields.iter().map(|field| {
+        let ty = &field.ty;
+        let cfg = crate::cfg_attrs(&field.attrs);
+        let mut lowerer = TypeLowerer::default();
+        let storage = lowerer.placeholder(Placeholder::Json(quote! {
+            anchor_lang::idl_build::checked_field_storage::<#ty>()
+        }));
+        let entry = named_field_with_type(field, storage);
+        let json = lowerer.finish(entry);
+        quote! { #(#cfg)* __fields.push(#json); }
+    });
+    let entries = layout.placeholder(Placeholder::Json(quote! {
+        anchor_lang::__idl::format!("[{}]", __fields.join(","))
+    }));
+    def.insert(
+        "type".into(),
+        json!({ "kind": "struct", "fields": entries }),
+    );
+    let json = layout.finish(Value::Object(def));
+    quote! {{
+        let mut __fields = anchor_lang::IdlEntries::new();
+        #(#field_pushes)*
+        Some(#json)
+    }}
+}
+
 pub fn build_enum_type_def_emission(
     name: &str,
     docs: &[String],
@@ -1118,6 +1163,10 @@ fn generic_definitions(generics: &Generics) -> Vec<Value> {
 /// `syn::Field`. Used by both struct field and enum-variant struct-field
 /// emission.
 fn named_field_value(f: &syn::Field, lowerer: &mut TypeLowerer<'_>) -> Value {
+    named_field_with_type(f, lowerer.lower(&f.ty))
+}
+
+fn named_field_with_type(f: &syn::Field, ty: Value) -> Value {
     let fname = f
         .ident
         .as_ref()
@@ -1129,7 +1178,7 @@ fn named_field_value(f: &syn::Field, lowerer: &mut TypeLowerer<'_>) -> Value {
     if !field_docs.is_empty() {
         obj.insert("docs".into(), docs_value(&field_docs));
     }
-    obj.insert("type".into(), lowerer.lower(&f.ty));
+    obj.insert("type".into(), ty);
     Value::Object(obj)
 }
 

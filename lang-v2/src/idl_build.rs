@@ -90,6 +90,21 @@ pub trait IdlAccountType {
     }
 }
 
+/// Wire type of a checked field for clients consuming the IDL.
+#[cfg(not(any(target_os = "solana", target_arch = "bpf")))]
+#[doc(hidden)]
+pub fn checked_field_storage<T: bytemuck::CheckedBitPattern>() -> alloc::string::String {
+    use core::any::{type_name, TypeId};
+    if TypeId::of::<T::Bits>() == TypeId::of::<crate::Address>() {
+        return alloc::string::String::from(r#""pubkey""#);
+    }
+    match type_name::<T::Bits>() {
+        name @ ("u8" | "i8" | "u16" | "i16" | "u32" | "i32" | "u64" | "i64" | "u128" | "i128"
+        | "f32" | "f64") => alloc::format!(r#""{name}""#),
+        _ => alloc::format!(r#"{{"array":["u8",{}]}}"#, core::mem::size_of::<T>()),
+    }
+}
+
 /// Name to use when a field or instruction argument references `T`.
 #[doc(hidden)]
 pub fn __idl_defined_name<T: IdlAccountType + ?Sized>(

@@ -2208,12 +2208,16 @@ fn impl_accounts(input: &DeriveInput) -> TokenStream2 {
 // #[account]
 // ---------------------------------------------------------------------------
 
+/// A zero-copy account. Use `#[account(checked)]` for fields such as
+/// fixed-representation enums that implement `CheckedBitPattern + NoUninit`.
+/// A newly allocated account must have a valid initial header.
 #[proc_macro_attribute]
 pub fn account(attr: TokenStream, item: TokenStream) -> TokenStream {
-    let is_borsh = match parse_account_mode(attr) {
-        Ok(b) => b,
+    let mode = match parse_account_mode(attr) {
+        Ok(mode) => mode,
         Err(err) => return err.to_compile_error().into(),
     };
+    let is_borsh = mode == AccountMode::Borsh;
     let input = parse_macro_input!(item as DeriveInput);
     let name = &input.ident;
     let name_str = name.to_string();
@@ -2248,8 +2252,7 @@ pub fn account(attr: TokenStream, item: TokenStream) -> TokenStream {
     } else {
         Vec::new()
     };
-    // `#[account]` has two modes: default zero-copy (Pod + repr(C)) and opt-in
-    // borsh (`#[account(borsh)]`). The borsh mode is implemented on top of
+    // Pod and checked accounts share the zero-copy layout. Borsh uses
     // wincode + `BORSH_CONFIG`, which produces byte-identical output to a
     // real borsh impl while skipping the borsh crate's slower encode/decode
     // path. The mode propagates into the IDL type definition's
@@ -2283,19 +2286,33 @@ pub fn account(attr: TokenStream, item: TokenStream) -> TokenStream {
             Some(anchor_lang::__idl::boxed::Box::leak(__s.into_boxed_str()))
         }
     };
-    let idl_type_def = idl::build_struct_type_def_emission(
-        &name_str,
-        &struct_docs,
-        fields,
-        type_kind,
-        &input.generics,
-    );
-    let idl_field_dep_walkers = cfg_field_dep_walkers(fields);
+    let (idl_type_def, idl_field_dep_walkers) = match (mode, type_kind) {
+        (AccountMode::Checked, idl::TypeKind::BytemuckRepr(repr)) => (
+            idl::build_checked_account_type_def_emission(
+                &name_str,
+                &struct_docs,
+                fields,
+                repr,
+                &input.generics,
+            ),
+            Vec::new(),
+        ),
+        _ => (
+            idl::build_struct_type_def_emission(
+                &name_str,
+                &struct_docs,
+                fields,
+                type_kind,
+                &input.generics,
+            ),
+            cfg_field_dep_walkers(fields),
+        ),
+    };
 
     // Client-side `AccountDeserialize` impl. Mode-dependent: borsh accounts
     // run wincode (with `BORSH_CONFIG`, borsh-wire-compatible) over the
-    // payload after the reserved discriminator region; pod accounts do a
-    // `bytemuck::pod_read_unaligned` on that same post-disc payload slice.
+    // payload after the reserved discriminator region. Zero-copy accounts
+    // read an unaligned copy, validating the bits only in checked mode.
     // `try_deserialize_unchecked` intentionally skips the discriminator bytes
     // without validating them, matching Anchor v1 and the trait docs'
     // "unchecked" contract for full account buffers.
@@ -2342,6 +2359,14 @@ pub fn account(attr: TokenStream, item: TokenStream) -> TokenStream {
             }
         }
     } else {
+        let read_header = if mode == AccountMode::Checked {
+            quote! {
+                anchor_lang::bytemuck::checked::try_pod_read_unaligned(&data[..n])
+                    .map_err(|_| anchor_lang::Error::InvalidAccountData)?
+            }
+        } else {
+            quote! { anchor_lang::bytemuck::pod_read_unaligned(&data[..n]) }
+        };
         quote! {
             impl anchor_lang::AccountDeserialize for #name {
                 fn try_deserialize(
@@ -2371,7 +2396,7 @@ pub fn account(attr: TokenStream, item: TokenStream) -> TokenStream {
                     if data.len() < n {
                         return Err(anchor_lang::Error::AccountDataTooSmall);
                     }
-                    let value: Self = anchor_lang::bytemuck::pod_read_unaligned(&data[..n]);
+                    let value: Self = #read_header;
                     *buf = &data[n..];
                     Ok(value)
                 }
@@ -2385,6 +2410,20 @@ pub fn account(attr: TokenStream, item: TokenStream) -> TokenStream {
                 #[derive(anchor_lang::AnchorSerialize, anchor_lang::AnchorDeserialize)]
             },
             quote! {},
+        )
+    } else if mode == AccountMode::Checked {
+        (
+            quote! {
+                #[derive(Clone, Copy, anchor_lang::bytemuck::NoUninit)]
+                #[bytemuck(crate = "anchor_lang::bytemuck")]
+                #[repr(C)]
+            },
+            checked_account_impl(
+                name,
+                attrs,
+                fields,
+                matches!(type_kind, idl::TypeKind::BytemuckRepr(repr) if repr.packed),
+            ),
         )
     } else {
         // Targeted diagnostics for common non-Pod field types. Emits a
@@ -2812,6 +2851,72 @@ fn diagnose_non_pod_field(ty: &Type, field_name: &str, struct_name: &str) -> Opt
              other byte read as `bool` is UB). Use `anchor_lang::PodBool` instead."
         )),
         _ => None,
+    }
+}
+
+/// Mirror the header with each field's all-bit-pattern representation. Emit
+/// the companion inside an anonymous const so it adds no names to the module.
+/// Both derives use Anchor's bytemuck re-export in downstream crates.
+fn checked_account_impl(
+    name: &Ident,
+    attrs: &[syn::Attribute],
+    fields: &Fields,
+    packed: bool,
+) -> TokenStream2 {
+    let bits = quote::format_ident!("__Anchor{}Bits", name);
+    let repr = attrs.iter().filter(|attr| attr.path().is_ident("repr"));
+    let mut bit_fields = Vec::new();
+    let mut checks = Vec::new();
+    let mut layout_checks = Vec::new();
+    for field in fields {
+        let ident = field.ident.as_ref().expect("account fields are named");
+        let ty = &field.ty;
+        let cfg = cfg_attrs(&field.attrs);
+        bit_fields.push(quote! {
+            #(#cfg)* #ident: <#ty as anchor_lang::bytemuck::CheckedBitPattern>::Bits
+        });
+        // A packed field needs an aligned copy for the callback.
+        let field_ref = if packed {
+            quote! { &{ bits.#ident } }
+        } else {
+            quote! { &bits.#ident }
+        };
+        checks.push(quote! {
+            #(#cfg)*
+            if !<#ty as anchor_lang::bytemuck::CheckedBitPattern>::is_valid_bit_pattern(#field_ref) {
+                return false;
+            }
+        });
+        let capacity_check = pod_vec_capacity_check(ty);
+        layout_checks.push(quote! {
+            #(#cfg)* {
+                #capacity_check
+                assert!(::core::mem::offset_of!(#bits, #ident) == ::core::mem::offset_of!(#name, #ident));
+            }
+        });
+    }
+    quote! {
+        const _: () = {
+            #[derive(Clone, Copy, anchor_lang::bytemuck::AnyBitPattern)]
+            #[bytemuck(crate = "anchor_lang::bytemuck")]
+            #[repr(C)]
+            #(#repr)*
+            pub struct #bits { #(#bit_fields,)* }
+
+            assert!(::core::mem::size_of::<#bits>() == ::core::mem::size_of::<#name>());
+            assert!(::core::mem::align_of::<#bits>() == ::core::mem::align_of::<#name>());
+            #(#layout_checks)*
+
+            // SAFETY: Layout is identical, and every field validates its own bits.
+            unsafe impl anchor_lang::bytemuck::CheckedBitPattern for #name {
+                type Bits = #bits;
+                #[inline]
+                fn is_valid_bit_pattern(bits: &Self::Bits) -> bool {
+                    #(#checks)*
+                    true
+                }
+            }
+        };
     }
 }
 
@@ -6915,30 +7020,25 @@ enum EventMode {
     Bytemuck,
 }
 
-/// Parse the `#[account]` attribute's optional mode argument.
-///
-/// Accepts: `#[account]` (default → zero-copy Pod) or `#[account(borsh)]`.
-/// Under the hood the borsh mode encodes/decodes via wincode using
-/// `BORSH_CONFIG`, so the on-chain bytes still match what a borsh library
-/// would produce, while paying for wincode's faster encode/decode path.
-fn parse_account_mode(attr: TokenStream) -> Result<bool, syn::Error> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AccountMode {
+    Pod,
+    Checked,
+    Borsh,
+}
+
+fn parse_account_mode(attr: TokenStream) -> syn::Result<AccountMode> {
     if attr.is_empty() {
-        return Ok(false);
+        return Ok(AccountMode::Pod);
     }
-    let attr2: proc_macro2::TokenStream = attr.into();
-    let ident: syn::Ident = syn::parse2(attr2.clone()).map_err(|_| {
-        syn::Error::new_spanned(
-            &attr2,
-            "expected `#[account]` or `#[account(borsh)]` — no other arguments are supported",
-        )
-    })?;
-    if ident == "borsh" {
-        Ok(true)
-    } else {
-        Err(syn::Error::new_spanned(
+    let ident: Ident = syn::parse(attr)?;
+    match ident.to_string().as_str() {
+        "borsh" => Ok(AccountMode::Borsh),
+        "checked" => Ok(AccountMode::Checked),
+        _ => Err(syn::Error::new_spanned(
             ident,
-            "unknown `#[account]` mode — only `borsh` is accepted",
-        ))
+            "expected `#[account]`, `#[account(checked)]`, or `#[account(borsh)]`",
+        )),
     }
 }
 

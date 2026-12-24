@@ -18,7 +18,7 @@ pub use {
     program::Program,
     serialized_account::{AnchorAccountSerialize, SerializedAccount},
     signer::Signer,
-    slab::Slab,
+    slab::{Slab, SlabHeader},
     slab_hooks::{SlabInit, SlabSchema},
     system_account::SystemAccount,
     sysvar::{Sysvar, SysvarId, SysvarInstructions, SysvarLoad},
@@ -31,7 +31,7 @@ pub use {borsh_account::BorshSerializer, slab::HeaderOnly};
 ///
 /// Alias for `Slab<T, HeaderOnly>` — layout is `[disc][T]`. Shares all of
 /// Slab's validation, borrow-tracking, init, and close machinery.
-/// `HeaderOnly` is a ZST that doesn't impl `Pod`, so tail-only methods
+/// `HeaderOnly` is a ZST without the checked item traits, so tail-only methods
 /// (`len`, `push`, `as_slice`, ...) are "method not found" compile errors.
 /// Layout is byte-identical to the pre-Slab `Account<T>` (no migration).
 ///

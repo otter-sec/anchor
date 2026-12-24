@@ -12,6 +12,7 @@ The minor version will be incremented upon a breaking change and the patch versi
 
 ### Features
 
+- Anchor v2 supports checked zero-copy account headers with `#[account(checked)]` and validated enum items in `Slab` tails ([#5394](https://github.com/otter-sec/anchor/issues/5394)).
 - `declare_program!` exposes nested account groups through `accounts::nested` and `cpi::accounts::nested`.
 - Anchor v2 `Vec` converts from `std::vec::Vec` without copying and compares with slices, arrays, and `std::vec::Vec` ([#5438](https://github.com/otter-sec/anchor/pull/5438)).
 - Anchor v2 `Vec` adds `insert`, `try_insert`, `remove`, `retain`, and `retain_mut` ([#5438](https://github.com/otter-sec/anchor/pull/5438)).

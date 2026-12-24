@@ -1,8 +1,10 @@
 use {
     super::slab_hooks::{SlabInit, SlabSchema},
     crate::{require, AccountInitialize, AnchorAccount, Discriminator, Id},
-    bytemuck::{Pod, Zeroable},
+    bytemuck::{checked::CheckedCastError, CheckedBitPattern, NoUninit, Pod},
     core::{
+        any::TypeId,
+        cell::Cell,
         marker::PhantomData,
         ops::{Deref, DerefMut, Index, IndexMut},
     },
@@ -71,7 +73,7 @@ const fn capacity_for(data_len: usize, items_offset: usize, item_size: usize) ->
 /// then loads the freshly initialized slab.
 impl<H, T> AccountInitialize for Slab<H, T>
 where
-    H: SlabInit + Pod + Zeroable + SlabSchema,
+    H: SlabInit + SlabHeader,
     Self: AnchorAccount,
 {
     type Params<'a> = H::Params<'a>;
@@ -94,7 +96,7 @@ where
             signer_seeds,
             payer_signer_seeds,
         )?;
-        Self::build_mutable(account)
+        Self::build_mutable::<false>(account)
     }
 }
 
@@ -104,7 +106,7 @@ where
 /// instead of extracting an inner type by string-matching on "Account".
 impl<H, T> Discriminator for Slab<H, T>
 where
-    H: Discriminator + Pod + Zeroable + SlabSchema,
+    H: Discriminator + SlabHeader,
 {
     const DISCRIMINATOR: &'static [u8] = H::DISCRIMINATOR;
 }
@@ -114,7 +116,7 @@ where
 // holds — see `Slab::<H, T>::MIN_DATA_LEN`.
 impl<H, T> crate::Space for Slab<H, T>
 where
-    H: Pod + Zeroable + SlabSchema,
+    H: SlabHeader,
 {
     const INIT_SPACE: usize = Slab::<H, T>::MIN_DATA_LEN;
 }
@@ -123,13 +125,17 @@ where
 // Slab<H, T>
 // ---------------------------------------------------------------------------
 
+/// A fixed-layout account header whose initialized bytes can be validated in place.
+pub trait SlabHeader: CheckedBitPattern + NoUninit + SlabSchema {}
+impl<T> SlabHeader for T where T: CheckedBitPattern + NoUninit + SlabSchema {}
+
 /// Generic account type with a typed header `H` and optional trailing
 /// length-prefixed array of items `T`.
 ///
 /// ## Layout
 ///
 /// `[disc:8][H]` — when `T` is a ZST (`Account<T> = Slab<T, HeaderOnly>`).
-/// `[disc:8][H][len:u32][pad][items...]` — when `T: Pod` (non-ZST).
+/// `[disc:8][H][len:u32][pad][items...]` — for non-zero-sized tail items.
 /// Capacity is derived from `view.data_len()` at load time.
 ///
 /// ## Rent responsibility
@@ -140,38 +146,26 @@ where
 ///
 /// ## Tail-only methods
 ///
-/// `try_push`, `pop`, `clear`, `truncate`, `swap_remove`, `Index<usize>`
-/// require `T: Pod`; `HeaderOnly` doesn't impl `Pod`, so these are
-/// compile errors on `Account<T>`.
-///
-/// ## Internals
-///
-/// Caches a typed pointer to `H` (valid for the instruction lifetime).
-/// `is_mutable` gates `DerefMut` to catch missing `#[account(mut)]`.
+/// Tail items implement `CheckedBitPattern + NoUninit`. Checked accessors
+/// validate the items they return. `Pod` items also support infallible
+/// slice access, indexing, and removal.
 pub struct Slab<H, T = HeaderOnly>
 where
-    H: Pod + Zeroable + SlabSchema,
+    H: SlabHeader,
 {
     view: AccountView,
-    /// Cached pointer to the header (at `HEADER_OFFSET`). Valid for the
-    /// entire instruction lifetime (Solana runtime guarantee).
-    ///
-    /// `len_ptr`, `items_ptr`, and `capacity` are NOT cached here — they're
-    /// derived on demand from `header_ptr` + const offsets + `view.data_len()`.
-    /// This keeps `Slab` at 3 fields (same footprint as the pre-rewrite
-    /// `Account<T>`), so multi-instruction programs don't pay extra stack
-    /// frame bytes at every load site.
-    header_ptr: *mut H,
-    /// Whether this slab was loaded via `load_mut`. Guards `DerefMut` to catch
-    /// missing `#[account(mut)]` at the point of access rather than silently
-    /// producing UB through a const-provenance pointer.
+    /// Cached address of the validated header. A writable CPI handle
+    /// invalidates it for types with restricted bit patterns. A shared
+    /// dereference can then refresh the cache without modifying account data.
+    header_ptr: Cell<*mut H>,
+    /// Whether this slab holds the exclusive account borrow.
     is_mutable: bool,
     _tail: PhantomData<T>,
 }
 
 impl<H, T> Drop for Slab<H, T>
 where
-    H: Pod + Zeroable + SlabSchema,
+    H: SlabHeader,
 {
     fn drop(&mut self) {
         if self.is_mutable {
@@ -190,7 +184,7 @@ where
 }
 
 /// Marker type for the header-only form of [`Slab`]. Does **not** implement
-/// `Pod`, so the tail-only `impl` block (gated on `T: Pod`) never matches —
+/// the checked tail traits, so the tail-only `impl` block never matches —
 /// calling `.push()` / `.len()` / `.as_slice()` etc. on an `Account<T>` =
 /// `Slab<T, HeaderOnly>` is a compile error with "method not found" rather
 /// than a runtime misbehavior.
@@ -204,7 +198,7 @@ pub struct HeaderOnly {
 
 impl<H, T> Slab<H, T>
 where
-    H: Pod + Zeroable + SlabSchema,
+    H: SlabHeader,
 {
     /// Whether `T` is a non-zero-sized type. Folds to a const at
     /// monomorphization time.
@@ -245,7 +239,7 @@ where
     fn assert_header_alignment() {
         // Solana guarantees account data buffers are 8-byte aligned. Headers
         // demanding stricter alignment, or schemas that place the header at a
-        // misaligned offset, would make the cached `header_ptr` invalid.
+        // misaligned offset, would make a typed header reference invalid.
         const {
             assert!(
                 core::mem::align_of::<H>() <= 8,
@@ -286,6 +280,23 @@ where
         }
     }
 
+    /// The account data bytes. Always valid for the instruction lifetime.
+    #[inline(always)]
+    fn guard_bytes(&self) -> &[u8] {
+        // SAFETY: AccountView data is valid for the instruction lifetime.
+        // The borrow marker held by this slab rules out a mutable alias.
+        unsafe { self.view.borrow_unchecked() }
+    }
+
+    /// Mutable account data bytes. Panics if the slab was loaded read-only.
+    #[inline(always)]
+    fn guard_bytes_mut(&mut self) -> &mut [u8] {
+        self.assert_mutable();
+        // SAFETY: is_mutable guarantees this was loaded via load_mut.
+        // AccountView data is valid for the instruction lifetime.
+        unsafe { self.view.borrow_unchecked_mut() }
+    }
+
     /// Returns the account's address. Always safe regardless of borrow state.
     #[inline(always)]
     pub fn address(&self) -> &Address {
@@ -311,31 +322,89 @@ where
         }
     }
 
-    /// Re-run the slab's load-time schema checks after a CPI that may have
-    /// changed owner, discriminator, data length, or tail metadata.
-    ///
-    /// Unlike [`super::serialized_account::SerializedAccount::reacquire_borrow_mut`],
-    /// this does not need a preceding `release_borrow()`: `Slab` keeps no
-    /// `Ref` / `RefMut` guard alive, only a raw `AccountView` plus cached
-    /// pointers into the same runtime buffer. Use this when a CPI may have
-    /// mutated the account and you want to ensure the live bytes still
-    /// validate as `Slab<H, T>` before continuing.
+    /// Check the schema, tail length, and header after a CPI. If omitted,
+    /// the next typed access still validates a potentially changed header.
     pub fn revalidate_after_cpi(&mut self) -> Result<(), ProgramError> {
-        let data = unsafe { self.view.borrow_unchecked() };
-        H::validate(self.view, data)?;
-        if data.len() < Self::ITEMS_OFFSET {
+        self.invalidate_header();
+        let data = self.guard_bytes();
+        Self::validate_schema(self.view, data)?;
+        Self::validate_header(data)?;
+        self.header_ptr.set(self.live_header_ptr());
+        Ok(())
+    }
+
+    // Bytemuck uses Bits = Self for every AnyBitPattern type, including
+    // Pod. Monomorphization folds the TypeId comparison away, so Pod
+    // accesses need neither an invalidation store nor a cache-state test.
+    #[inline(always)]
+    fn needs_header_check() -> bool {
+        TypeId::of::<H>() != TypeId::of::<H::Bits>()
+    }
+
+    #[inline(always)]
+    fn invalidate_header(&mut self) {
+        if Self::needs_header_check() {
+            self.header_ptr.set(core::ptr::null_mut());
+        }
+    }
+
+    #[inline(always)]
+    fn validate_header(data: &[u8]) -> Result<(), ProgramError> {
+        if Self::needs_header_check() {
+            let bytes = data
+                .get(Self::HEADER_OFFSET..Self::LEN_OFFSET)
+                .ok_or(ProgramError::AccountDataTooSmall)?;
+            bytemuck::checked::try_from_bytes::<H>(bytes)
+                .map_err(|_| ProgramError::InvalidAccountData)?;
+        }
+        Ok(())
+    }
+
+    #[inline(always)]
+    fn live_header_ptr(&self) -> *mut H {
+        // SAFETY: callers have established the header fits. Preserve write
+        // provenance for mutable slabs even when refreshing through &self.
+        unsafe {
+            if self.is_mutable {
+                let mut view = self.view;
+                view.data_mut_ptr().add(Self::HEADER_OFFSET).cast()
+            } else {
+                self.view
+                    .data_ptr()
+                    .add(Self::HEADER_OFFSET)
+                    .cast_mut()
+                    .cast()
+            }
+        }
+    }
+
+    #[inline(always)]
+    fn header_ptr(&self) -> *mut H {
+        let ptr = self.header_ptr.get();
+        if Self::needs_header_check() && ptr.is_null() {
+            Self::validate_header(self.guard_bytes()).expect("invalid slab header");
+            let ptr = self.live_header_ptr();
+            self.header_ptr.set(ptr);
+            return ptr;
+        }
+        ptr
+    }
+
+    #[inline(always)]
+    fn refresh_after_resize(&mut self) {
+        // Resize preserves the prefix. A pending CPI check must stay pending.
+        if !Self::needs_header_check() || !self.header_ptr.get().is_null() {
+            self.header_ptr.set(self.live_header_ptr());
+        }
+    }
+
+    #[inline(always)]
+    fn validate_schema(view: AccountView, data: &[u8]) -> Result<(), ProgramError> {
+        H::validate(view, data)?;
+        if data.len() < Self::MIN_DATA_LEN {
             return Err(ProgramError::AccountDataTooSmall);
         }
-        Self::validate_tail(data)?;
-
-        self.header_ptr = if self.is_mutable {
-            let mut view_mut = self.view;
-            (unsafe { view_mut.data_mut_ptr().add(Self::HEADER_OFFSET) }) as *mut H
-        } else {
-            (unsafe { self.view.data_ptr().add(Self::HEADER_OFFSET) }) as *mut H
-        };
-
-        Ok(())
+        Self::validate_tail(data)
     }
 
     /// Validate `len <= capacity` for the tail region before we do the
@@ -360,58 +429,46 @@ where
     }
 
     #[inline(always)]
-    fn from_ref(mut view: AccountView) -> Result<Self, ProgramError> {
+    fn from_ref(view: AccountView) -> Result<Self, ProgramError> {
         Self::assert_header_alignment();
-        // Hold a real shared borrow while validating so a custom
-        // `SlabSchema::validate` cannot take a mutable borrow over `data`.
         let data = view.try_borrow()?;
-        H::validate(view, &data)?;
-        if data.len() < Self::ITEMS_OFFSET {
-            return Err(ProgramError::AccountDataTooSmall);
-        }
-        Self::validate_tail(&data)?;
-        drop(data);
-        let header_ptr = unsafe { view.data_ptr().add(Self::HEADER_OFFSET) } as *mut H;
-        // Mark one immutable borrow outstanding so that any copied AccountView
-        // cannot obtain a mutable borrow via try_borrow_mut(). Additional
-        // immutable borrows are still allowed (safe — they alias &H, not &mut H,
-        // and DerefMut panics on a read-only Slab).
-        unsafe { (*view.account_mut_ptr()).borrow_state -= 1 };
+        Self::validate_schema(view, &data)?;
+        Self::validate_header(&data)?;
+        // Transfer the registered borrow to Slab. Its Drop releases the mark.
+        core::mem::forget(data);
+        // SAFETY: validate_schema checked the layout, and we own a shared borrow.
+        let header_ptr = unsafe { view.data_ptr().add(Self::HEADER_OFFSET).cast_mut().cast() };
         Ok(Self {
             view,
-            header_ptr,
+            header_ptr: Cell::new(header_ptr),
             is_mutable: false,
             _tail: PhantomData,
         })
     }
 
-    /// Low-level constructor: set up `header_ptr` with write provenance,
-    /// no validation beyond the borrow state and minimum length.
+    /// Take the exclusive borrow and validate the header, including after init.
     #[inline(always)]
-    fn build_mutable(view: AccountView) -> Result<Self, ProgramError> {
+    fn build_mutable<const CHECK_SCHEMA: bool>(
+        mut view: AccountView,
+    ) -> Result<Self, ProgramError> {
         Self::assert_header_alignment();
-        // Any live borrow, including one held by a wrapper over an aliased
-        // view of this account, rules out the exclusive borrow taken below.
-        view.check_borrow_mut()?;
-        // SAFETY: AccountView's data pointer is valid for the instruction
-        // lifetime, and the check above rules out any other live borrow.
-        let data = unsafe { view.borrow_unchecked() };
-        if data.len() < Self::MIN_DATA_LEN {
+        // Init has already established the schema. Check the physical size
+        // before acquiring a borrow that would need releasing on failure.
+        if !CHECK_SCHEMA && view.data_len() < Self::MIN_DATA_LEN {
             return Err(ProgramError::AccountDataTooSmall);
         }
-        // Derive header_ptr through data_mut_ptr to preserve write provenance.
-        // Using data_ptr → *const would lose it under Stacked Borrows / Tree Borrows.
-        let mut view_mut = view;
-        let header_ptr = unsafe { view_mut.data_mut_ptr().add(Self::HEADER_OFFSET) } as *mut H;
-        // Mark as mutably borrowed so that any copied AccountView cannot
-        // obtain any borrow (immutable or mutable) via try_borrow*().
-        // borrow_state == 0 means "exclusively borrowed" in pinocchio's
-        // protocol. Slab itself accesses data via borrow_unchecked*() which
-        // bypasses this check.
-        unsafe { (*view_mut.account_mut_ptr()).borrow_state = 0 };
+        let mut borrow_view = view;
+        let data = borrow_view.try_borrow_mut()?;
+        if CHECK_SCHEMA {
+            Self::validate_schema(view, &data)?;
+        }
+        Self::validate_header(&data)?;
+        core::mem::forget(data);
+        // SAFETY: the header fits and the exclusive borrow has transferred to Slab.
+        let header_ptr = unsafe { view.data_mut_ptr().add(Self::HEADER_OFFSET).cast() };
         Ok(Self {
             view,
-            header_ptr,
+            header_ptr: Cell::new(header_ptr),
             is_mutable: true,
             _tail: PhantomData,
         })
@@ -482,7 +539,7 @@ where
 }
 
 // ===========================================================================
-// Tail-only impl block — `T: Pod` bound excludes `HeaderOnly`, so these
+// Tail-only impl block — the checked item bounds exclude `HeaderOnly`, so these
 // methods are "method not found" compile errors on `Account<H>`.
 // Zero-sized `Pod` types (e.g. `()`) are also rejected: layout treats them as
 // tail-less (`HAS_TAIL = false`) but the capacity math divides by item size.
@@ -490,8 +547,8 @@ where
 
 impl<H, T> Slab<H, T>
 where
-    H: Pod + Zeroable + SlabSchema,
-    T: Pod,
+    H: SlabHeader,
+    T: CheckedBitPattern + NoUninit,
 {
     // Evaluated when any method from this impl is monomorphized.
     #[allow(dead_code)]
@@ -500,32 +557,6 @@ where
         "Slab tail item type must be non-zero-sized; use Account<H> / Slab<H, HeaderOnly> for \
          header-only accounts",
     );
-
-    // -----------------------------------------------------------------------
-    // Safe byte-slice accessors — bounds checks + bytemuck alignment checks
-    // trade a small cost for zero unsafe in the tail-mutation path.
-    //
-    // `Deref<Target = H>` still uses the cached `header_ptr` for zero-cost
-    // field access — the hot path for `ctx.accounts.ledger.authority` is
-    // unchanged.
-    // -----------------------------------------------------------------------
-
-    /// The account data bytes. Always valid for the instruction lifetime.
-    #[inline(always)]
-    fn guard_bytes(&self) -> &[u8] {
-        // SAFETY: AccountView data is valid for the instruction lifetime.
-        // The borrow marker held by this slab rules out a mutable alias.
-        unsafe { self.view.borrow_unchecked() }
-    }
-
-    /// Mutable account data bytes. Panics if the slab was loaded read-only.
-    #[inline(always)]
-    fn guard_bytes_mut(&mut self) -> &mut [u8] {
-        self.assert_mutable();
-        // SAFETY: is_mutable guarantees this was loaded via load_mut.
-        // AccountView data is valid for the instruction lifetime.
-        unsafe { self.view.borrow_unchecked_mut() }
-    }
 
     /// Read the `len` field without requiring `LEN_OFFSET` alignment —
     /// `from_le_bytes` operates on a copy, so misaligned layouts are fine.
@@ -642,11 +673,34 @@ where
         self.effective_len() == self.capacity()
     }
 
-    /// View the tail region as an immutable slice. Uses `effective_len` so
-    /// a post-load external resize (which would leave raw `len > capacity`)
-    /// cannot cause an OOB slice read.
+    /// Byte range of live items. An empty range starts at the aligned account
+    /// base even if an external shrink removed the tail entirely.
     #[inline]
-    pub fn as_slice(&self) -> &[T] {
+    fn items_range(&self) -> core::ops::Range<usize> {
+        let len = self.effective_len();
+        if len == 0 {
+            return 0..0;
+        }
+        Self::ITEMS_OFFSET..Self::ITEMS_OFFSET + len * size_of::<T>()
+    }
+
+    #[inline]
+    fn item_bytes(&self) -> &[u8] {
+        &self.guard_bytes()[self.items_range()]
+    }
+
+    #[inline]
+    fn item_bytes_mut(&mut self) -> &mut [u8] {
+        let range = self.items_range();
+        &mut self.guard_bytes_mut()[range]
+    }
+
+    /// Borrow the live items as a slice.
+    #[inline]
+    pub fn as_slice(&self) -> &[T]
+    where
+        T: Pod,
+    {
         let len = self.effective_len();
         if self.view.data_len() < Self::ITEMS_OFFSET {
             return &[];
@@ -660,10 +714,18 @@ where
         bytemuck::cast_slice(items_bytes)
     }
 
-    /// View the tail region as a mutable slice. Uses `effective_len`;
-    /// same post-resize guard as `as_slice`.
+    /// Validate each live item and borrow the entire slice.
     #[inline]
-    pub fn as_mut_slice(&mut self) -> &mut [T] {
+    pub fn as_checked_slice(&self) -> Result<&[T], CheckedCastError> {
+        bytemuck::checked::try_cast_slice(self.item_bytes())
+    }
+
+    /// Mutably borrow the live items as a slice.
+    #[inline]
+    pub fn as_mut_slice(&mut self) -> &mut [T]
+    where
+        T: Pod,
+    {
         let len = self.effective_len();
         if self.view.data_len() < Self::ITEMS_OFFSET {
             return &mut [];
@@ -674,34 +736,103 @@ where
         bytemuck::cast_slice_mut(items_bytes)
     }
 
+    /// Validate each live item and mutably borrow the entire slice.
+    #[inline]
+    pub fn as_checked_mut_slice(&mut self) -> Result<&mut [T], CheckedCastError> {
+        bytemuck::checked::try_cast_slice_mut(self.item_bytes_mut())
+    }
+
     #[inline(always)]
-    pub fn iter(&self) -> core::slice::Iter<'_, T> {
+    pub fn iter(&self) -> core::slice::Iter<'_, T>
+    where
+        T: Pod,
+    {
         self.as_slice().iter()
     }
 
     #[inline(always)]
-    pub fn iter_mut(&mut self) -> core::slice::IterMut<'_, T> {
+    pub fn iter_mut(&mut self) -> core::slice::IterMut<'_, T>
+    where
+        T: Pod,
+    {
         self.as_mut_slice().iter_mut()
     }
 
     #[inline(always)]
-    pub fn first(&self) -> Option<&T> {
+    pub fn first(&self) -> Option<&T>
+    where
+        T: Pod,
+    {
         self.as_slice().first()
     }
 
     #[inline(always)]
-    pub fn last(&self) -> Option<&T> {
+    pub fn try_first(&self) -> Result<Option<&T>, CheckedCastError> {
+        self.try_get(0)
+    }
+
+    #[inline(always)]
+    pub fn last(&self) -> Option<&T>
+    where
+        T: Pod,
+    {
         self.as_slice().last()
     }
 
     #[inline(always)]
-    pub fn get(&self, index: usize) -> Option<&T> {
-        self.as_slice().get(index)
+    pub fn try_last(&self) -> Result<Option<&T>, CheckedCastError> {
+        self.item_bytes()
+            .rchunks_exact(size_of::<T>())
+            .next()
+            .map(bytemuck::checked::try_from_bytes)
+            .transpose()
     }
 
     #[inline(always)]
-    pub fn get_mut(&mut self, index: usize) -> Option<&mut T> {
+    pub fn get(&self, index: usize) -> Option<&T>
+    where
+        T: Pod,
+    {
+        self.as_slice().get(index)
+    }
+
+    /// Validate only the requested item. An out-of-bounds index returns `Ok(None)`.
+    #[inline(always)]
+    pub fn try_get(&self, index: usize) -> Result<Option<&T>, CheckedCastError> {
+        self.item_bytes()
+            .chunks_exact(size_of::<T>())
+            .nth(index)
+            .map(bytemuck::checked::try_from_bytes)
+            .transpose()
+    }
+
+    #[inline(always)]
+    pub fn get_mut(&mut self, index: usize) -> Option<&mut T>
+    where
+        T: Pod,
+    {
         self.as_mut_slice().get_mut(index)
+    }
+
+    /// Mutably borrow one item after checking its existing value.
+    #[inline(always)]
+    pub fn try_get_mut(&mut self, index: usize) -> Result<Option<&mut T>, CheckedCastError> {
+        self.item_bytes_mut()
+            .chunks_exact_mut(size_of::<T>())
+            .nth(index)
+            .map(bytemuck::checked::try_from_bytes_mut)
+            .transpose()
+    }
+
+    /// Overwrite a live item without reading or validating its previous value.
+    pub fn set(&mut self, index: usize, value: T) -> Result<(), ProgramError> {
+        let slot = self
+            .item_bytes_mut()
+            .chunks_exact_mut(size_of::<T>())
+            .nth(index)
+            .ok_or(ProgramError::InvalidArgument)?;
+        slot.copy_from_slice(bytemuck::bytes_of(&value));
+        Ok(())
     }
 
     // -----------------------------------------------------------------------
@@ -722,11 +853,11 @@ where
             .checked_add(1)
             .and_then(|value| u32::try_from(value).ok())
             .ok_or(ProgramError::ArithmeticOverflow)?;
-        let item_offset = Self::ITEMS_OFFSET + len * core::mem::size_of::<T>();
+        let item_offset = Self::ITEMS_OFFSET + len * size_of::<T>();
         {
             let bytes = self.guard_bytes_mut();
-            let slot = &mut bytes[item_offset..item_offset + core::mem::size_of::<T>()];
-            *bytemuck::from_bytes_mut::<T>(slot) = value;
+            let slot = &mut bytes[item_offset..item_offset + size_of::<T>()];
+            slot.copy_from_slice(bytemuck::bytes_of(&value));
         }
         self.write_len(new_len);
         Ok(())
@@ -740,7 +871,10 @@ where
     /// When an external shrink left `capacity == 0` but a nonzero stored
     /// `len`, this still clears the stale length before returning `None`
     /// so a later `load` does not reject `len > capacity`.
-    pub fn pop(&mut self) -> Option<T> {
+    pub fn pop(&mut self) -> Option<T>
+    where
+        T: Pod,
+    {
         let len = self.effective_len();
         if len == 0 {
             // Repair a zero-capacity post-shrink that retained a stale len.
@@ -758,6 +892,23 @@ where
         };
         self.write_len(new_len as u32);
         Some(value)
+    }
+
+    /// Validate the last item before removing it. An empty slab returns `Ok(None)`.
+    pub fn try_pop(&mut self) -> Result<Option<T>, CheckedCastError> {
+        let len = self.effective_len();
+        if len == 0 {
+            if self.len() != 0 {
+                self.write_len(0);
+            }
+            return Ok(None);
+        }
+        let index = len - 1;
+        let start = Self::ITEMS_OFFSET + index * size_of::<T>();
+        let slot = &self.guard_bytes()[start..start + size_of::<T>()];
+        let value = *bytemuck::checked::try_from_bytes(slot)?;
+        self.write_len(index as u32);
+        Ok(Some(value))
     }
 
     /// Truncate the tail to `new_len`. Uses `effective_len` so a
@@ -782,7 +933,10 @@ where
     /// # Panics
     ///
     /// Panics if `index >= effective_len()`, matching `Vec::swap_remove`.
-    pub fn swap_remove(&mut self, index: usize) -> T {
+    pub fn swap_remove(&mut self, index: usize) -> T
+    where
+        T: Pod,
+    {
         let len = self.effective_len();
         assert!(index < len, "swap_remove index out of bounds");
         let new_len = len - 1;
@@ -800,10 +954,30 @@ where
         removed
     }
 
+    /// Validate the item to remove before changing any bytes. The last slot
+    /// moves as raw bytes and will be validated when read at its new index.
+    /// Returns `Ok(None)` for an out-of-bounds index.
+    pub fn try_swap_remove(&mut self, index: usize) -> Result<Option<T>, CheckedCastError> {
+        let len = self.effective_len();
+        if index >= len {
+            return Ok(None);
+        }
+        let new_len = len - 1;
+        let size = size_of::<T>();
+        let start = Self::ITEMS_OFFSET + index * size;
+        let bytes = self.guard_bytes_mut();
+        let removed = *bytemuck::checked::try_from_bytes(&bytes[start..start + size])?;
+        if index != new_len {
+            let last = Self::ITEMS_OFFSET + new_len * size;
+            bytes.copy_within(last..last + size, start);
+        }
+        self.write_len(new_len as u32);
+        Ok(Some(removed))
+    }
+
     /// Resize the account's data region to hold `new_capacity` items without
     /// touching lamports. Compose with `top_up` / `refund` afterward to
-    /// settle rent. Re-derives `header_ptr` after the resize; `guard_bytes*`
-    /// pick up the new size from `view.data_len()` automatically.
+    /// settle rent. Subsequent accesses read the new live data length.
     ///
     /// No `self.view = view_mut` write-back is needed here. `AccountView` is
     /// a raw-pointer wrapper over the shared `RuntimeAccount` header; Pinocchio
@@ -819,9 +993,7 @@ where
         // borrow flag set in build_mutable). Use resize_unchecked to bypass
         // pinocchio's check_borrow_mut() which would see our flag and fail.
         unsafe { view_mut.resize_unchecked(new_space)? };
-        // Re-derive header_ptr with write provenance in case the runtime
-        // relocated the buffer.
-        self.header_ptr = unsafe { view_mut.data_mut_ptr().add(Self::HEADER_OFFSET) } as *mut H;
+        self.refresh_after_resize();
         // Clamp len down if we shrunk below the current item count.
         let new_cap = new_capacity as usize;
         if self.len() > new_cap {
@@ -837,7 +1009,7 @@ where
 
 impl<H, T> AnchorAccount for Slab<H, T>
 where
-    H: Pod + Zeroable + SlabSchema,
+    H: SlabHeader,
 {
     type Data = H;
     const MIN_DATA_LEN: usize = Slab::<H, T>::MIN_DATA_LEN;
@@ -858,19 +1030,9 @@ where
         if !view.is_writable() {
             return Err(cold_not_writable());
         }
-        // Hold a real shared borrow while validating so a custom
-        // `SlabSchema::validate` cannot take a mutable borrow over `data`.
-        // It is dropped before `build_mutable` takes the exclusive borrow.
-        let data = view.try_borrow()?;
-        // Validate before `build_mutable`: dropping a mutable slab rewrites a
-        // stale tail `len`, which must never touch a rejected account.
-        H::validate(view, &data)?;
-        if data.len() < Self::ITEMS_OFFSET {
-            return Err(ProgramError::AccountDataTooSmall);
-        }
-        Self::validate_tail(&data)?;
-        drop(data);
-        Self::build_mutable(view)
+        // Validate under the exclusive borrow before constructing the slab.
+        // Drop may repair a stale length and must never run on rejected data.
+        Self::build_mutable::<true>(view)
     }
 
     #[inline(always)]
@@ -889,13 +1051,14 @@ where
         // `without_borrow_check` below is only sound while this slab holds the
         // exclusive borrow; a read-only slab may share the account with live readers.
         require!(self.is_mutable, ProgramError::AccountBorrowFailed);
+        self.invalidate_header();
         Ok(crate::CpiHandleMut::without_borrow_check(self.account()))
     }
 }
 
 impl<H, T> crate::AccountClose for Slab<H, T>
 where
-    H: Pod + Zeroable + SlabSchema,
+    H: SlabHeader,
 {
     fn close(&mut self, mut destination: AccountView) -> pinocchio::ProgramResult {
         self.assert_mutable();
@@ -939,9 +1102,9 @@ where
         }
 
         // Flip is_mutable so any post-close DerefMut / tail-mutation panics
-        // loudly instead of silently writing through the cached header_ptr
-        // to memory pinocchio is about to mark closed. Mirrors how
+        // before accessing memory pinocchio is about to mark closed. Mirrors how
         // `BorshAccount::close` transitions its borrow guard to Released.
+        self.invalidate_header();
         self.is_mutable = false;
 
         // SAFETY: Slab owns exclusive access (borrow flag is set). Use
@@ -953,7 +1116,7 @@ where
 
 impl<H, T> crate::AccountRealloc for Slab<H, T>
 where
-    H: Pod + Zeroable + SlabSchema,
+    H: SlabHeader,
 {
     #[inline(always)]
     fn realloc_account(
@@ -976,7 +1139,7 @@ where
             // SAFETY: `assert_mutable` above means this slab holds the
             // exclusive borrow, and `&mut self` rules out references into it.
             unsafe { crate::cpi::realloc_account_unchecked(view, new_space, payer, zero)? };
-            self.header_ptr = unsafe { view.data_mut_ptr().add(Self::HEADER_OFFSET) } as *mut H;
+            self.refresh_after_resize();
             if Self::HAS_TAIL {
                 let new_cap =
                     capacity_for(new_space, Self::ITEMS_OFFSET, core::mem::size_of::<T>());
@@ -999,37 +1162,33 @@ where
 
 impl<H, T> Deref for Slab<H, T>
 where
-    H: Pod + Zeroable + SlabSchema,
+    H: SlabHeader,
 {
     type Target = H;
 
     #[inline(always)]
     fn deref(&self) -> &H {
-        // SAFETY: header_ptr is valid for the instruction lifetime (Solana
-        // runtime guarantee). The borrow marker held by this slab rules out
-        // a mutable alias.
-        unsafe { &*self.header_ptr }
+        // SAFETY: the slab holds a borrow and header_ptr validates stale bits.
+        unsafe { &*self.header_ptr() }
     }
 }
 
 impl<H, T> DerefMut for Slab<H, T>
 where
-    H: Pod + Zeroable + SlabSchema,
+    H: SlabHeader,
 {
     #[inline(always)]
     fn deref_mut(&mut self) -> &mut H {
-        // Always checked (not guardrails-gated): creating `&mut H` from a
-        // const-provenance pointer is UB, so this must run even in release.
         self.assert_mutable();
-        // SAFETY: is_mutable guarantees header_ptr was derived via data_mut_ptr
-        // (write provenance). No other live mutable borrow exists; we hold &mut self.
-        unsafe { &mut *self.header_ptr }
+        // SAFETY: only a slab holding the exclusive borrow can get here.
+        // Its cached pointer was derived through data_mut_ptr.
+        unsafe { &mut *self.header_ptr() }
     }
 }
 
 impl<H, T> crate::ToCpiHandle for Slab<H, T>
 where
-    H: Pod + Zeroable + SlabSchema,
+    H: SlabHeader,
 {
     #[inline(always)]
     fn to_cpi_handle(&self) -> crate::CpiHandle<'_> {
@@ -1039,7 +1198,7 @@ where
 
 impl<H, T> crate::ToCpiHandleMut for Slab<H, T>
 where
-    H: Pod + Zeroable + SlabSchema,
+    H: SlabHeader,
 {
     #[inline(always)]
     fn try_to_cpi_handle_mut(
@@ -1049,11 +1208,10 @@ where
     }
 }
 
-// `T: Pod` bound matches the tail-only impl block — only reachable for
-// `Slab<H, T>` where `T` is a real pod type, not `HeaderOnly`.
+// Indexing exposes an item directly, so it requires an infallible cast.
 impl<H, T> Index<usize> for Slab<H, T>
 where
-    H: Pod + Zeroable + SlabSchema,
+    H: SlabHeader,
     T: Pod,
 {
     type Output = T;
@@ -1067,7 +1225,7 @@ where
 
 impl<H, T> IndexMut<usize> for Slab<H, T>
 where
-    H: Pod + Zeroable + SlabSchema,
+    H: SlabHeader,
     T: Pod,
 {
     #[inline(always)]
@@ -1079,7 +1237,7 @@ where
 
 impl<H, T> AsRef<AccountView> for Slab<H, T>
 where
-    H: Pod + Zeroable + SlabSchema,
+    H: SlabHeader,
 {
     #[inline(always)]
     fn as_ref(&self) -> &AccountView {
@@ -1089,7 +1247,7 @@ where
 
 impl<H, T> crate::LamportsMutable for Slab<H, T>
 where
-    H: Pod + Zeroable + SlabSchema,
+    H: SlabHeader,
 {
     #[inline(always)]
     fn try_assert_lamports_mutable(&self) -> Result<(), ProgramError> {
@@ -1102,7 +1260,7 @@ where
 
 impl<H, T> AsRef<Address> for Slab<H, T>
 where
-    H: Pod + Zeroable + SlabSchema,
+    H: SlabHeader,
 {
     #[inline(always)]
     fn as_ref(&self) -> &Address {
@@ -1113,7 +1271,7 @@ where
 #[doc(hidden)]
 impl<H, T> crate::idl_build::IdlAccountType for Slab<H, T>
 where
-    H: Pod + Zeroable + SlabSchema + crate::idl_build::IdlAccountType,
+    H: SlabHeader + crate::idl_build::IdlAccountType,
 {
     // IDL currently exposes only the header shape. The dynamic tail cannot be
     // represented faithfully in the existing spec because `Slab` stores
