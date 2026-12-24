@@ -220,16 +220,32 @@ where
     /// Byte offset of the `len` field (when `HAS_TAIL`).
     const LEN_OFFSET: usize = Self::HEADER_OFFSET + core::mem::size_of::<H>();
 
+    /// Effective tail alignment used for padding between `len` and `items[0]`.
+    /// Capped at 8 bytes to match Solana's 8-byte account data alignment and
+    /// SBF ABI (where 128-bit integers have 8-byte alignment).
+    pub const TAIL_ALIGN: usize = if core::mem::align_of::<T>() > 8 {
+        8
+    } else {
+        core::mem::align_of::<T>()
+    };
+
     /// Byte offset where items start. Equal to `LEN_OFFSET` when `T` is a
-    /// ZST; otherwise `LEN_OFFSET + 4`, rounded up to `align_of::<T>()`.
-    const ITEMS_OFFSET: usize = {
+    /// ZST; otherwise `LEN_OFFSET + 4`, rounded up to `TAIL_ALIGN`.
+    pub const ITEMS_OFFSET: usize = {
         if core::mem::size_of::<T>() > 0 {
             let after_len = Self::LEN_OFFSET + 4;
-            let a = core::mem::align_of::<T>();
+            let a = Self::TAIL_ALIGN;
             (after_len + a - 1) & !(a - 1)
         } else {
             Self::LEN_OFFSET
         }
+    };
+
+    /// Padding bytes between the 4-byte `len` field and `ITEMS_OFFSET`.
+    pub const TAIL_PADDING: usize = if Self::HAS_TAIL {
+        Self::ITEMS_OFFSET - (Self::LEN_OFFSET + 4)
+    } else {
+        0
     };
 
     // Two floors on `data_len`: `ITEMS_OFFSET` (physical layout) and
@@ -254,10 +270,6 @@ where
             assert!(
                 H::DATA_OFFSET % core::mem::align_of::<H>() == 0,
                 "Slab header DATA_OFFSET is not aligned for the header type",
-            );
-            assert!(
-                !Self::HAS_TAIL || core::mem::align_of::<T>() <= 8,
-                "Slab tail alignment exceeds Solana's 8-byte account data alignment",
             );
         };
     }
@@ -648,16 +660,21 @@ where
     #[inline]
     pub fn as_slice(&self) -> &[T] {
         let len = self.effective_len();
-        if self.view.data_len() < Self::ITEMS_OFFSET {
+        if len == 0 || self.view.data_len() < Self::ITEMS_OFFSET {
             return &[];
         }
         let bytes = self.guard_bytes();
-        // `ITEMS_OFFSET` is const-computed to be `align_of::<T>()`-aligned,
-        // and Pod requires `size_of` is a multiple of `align_of`, so every
-        // per-item offset is aligned. bytemuck will verify this at runtime.
         let items_bytes =
             &bytes[Self::ITEMS_OFFSET..Self::ITEMS_OFFSET + len * core::mem::size_of::<T>()];
-        bytemuck::cast_slice(items_bytes)
+        match bytemuck::try_cast_slice(items_bytes) {
+            Ok(slice) => slice,
+            Err(_) => panic!(
+                "Slab::as_slice requires tail items to be aligned to align_of::<T>() ({} bytes), \
+                 but account data is only 8-byte aligned on this target; use `get_copied` / `set` \
+                 or an align-1 wrapper such as `PodU128`",
+                core::mem::align_of::<T>(),
+            ),
+        }
     }
 
     /// View the tail region as a mutable slice. Uses `effective_len`;
@@ -665,13 +682,21 @@ where
     #[inline]
     pub fn as_mut_slice(&mut self) -> &mut [T] {
         let len = self.effective_len();
-        if self.view.data_len() < Self::ITEMS_OFFSET {
+        if len == 0 || self.view.data_len() < Self::ITEMS_OFFSET {
             return &mut [];
         }
         let bytes = self.guard_bytes_mut();
         let items_bytes =
             &mut bytes[Self::ITEMS_OFFSET..Self::ITEMS_OFFSET + len * core::mem::size_of::<T>()];
-        bytemuck::cast_slice_mut(items_bytes)
+        match bytemuck::try_cast_slice_mut(items_bytes) {
+            Ok(slice) => slice,
+            Err(_) => panic!(
+                "Slab::as_mut_slice requires tail items to be aligned to align_of::<T>() ({} \
+                 bytes), but account data is only 8-byte aligned on this target; use `get_copied` \
+                 / `set` or an align-1 wrapper such as `PodU128`",
+                core::mem::align_of::<T>(),
+            ),
+        }
     }
 
     #[inline(always)]
@@ -704,6 +729,39 @@ where
         self.as_mut_slice().get_mut(index)
     }
 
+    /// Read the item at `index` by value without requiring `align_of::<T>()`
+    /// alignment on the backing buffer. Returns `None` if
+    /// `index >= self.effective_len()`.
+    #[inline]
+    pub fn get_copied(&self, index: usize) -> Option<T> {
+        let len = self.effective_len();
+        if index >= len || self.view.data_len() < Self::ITEMS_OFFSET {
+            return None;
+        }
+        let item_size = core::mem::size_of::<T>();
+        let item_offset = Self::ITEMS_OFFSET + index * item_size;
+        let bytes = self.guard_bytes();
+        Some(bytemuck::pod_read_unaligned::<T>(
+            &bytes[item_offset..item_offset + item_size],
+        ))
+    }
+
+    /// Overwrite the item at `index` by value without requiring
+    /// `align_of::<T>()` alignment on the backing buffer. Returns
+    /// `Err(InvalidArgument)` if `index >= self.effective_len()`.
+    #[inline]
+    pub fn set(&mut self, index: usize, value: T) -> Result<(), ProgramError> {
+        let len = self.effective_len();
+        if index >= len || self.view.data_len() < Self::ITEMS_OFFSET {
+            return Err(ProgramError::InvalidArgument);
+        }
+        let item_size = core::mem::size_of::<T>();
+        let item_offset = Self::ITEMS_OFFSET + index * item_size;
+        let bytes = self.guard_bytes_mut();
+        bytes[item_offset..item_offset + item_size].copy_from_slice(bytemuck::bytes_of(&value));
+        Ok(())
+    }
+
     // -----------------------------------------------------------------------
     // Tail-region mutations — all safe, go through `guard_bytes_mut()`.
     // -----------------------------------------------------------------------
@@ -726,7 +784,7 @@ where
         {
             let bytes = self.guard_bytes_mut();
             let slot = &mut bytes[item_offset..item_offset + core::mem::size_of::<T>()];
-            *bytemuck::from_bytes_mut::<T>(slot) = value;
+            slot.copy_from_slice(bytemuck::bytes_of(&value));
         }
         self.write_len(new_len);
         Ok(())
@@ -754,7 +812,7 @@ where
         let value = {
             let bytes = self.guard_bytes();
             let slot = &bytes[item_offset..item_offset + core::mem::size_of::<T>()];
-            *bytemuck::from_bytes::<T>(slot)
+            bytemuck::pod_read_unaligned::<T>(slot)
         };
         self.write_len(new_len as u32);
         Some(value)
@@ -786,13 +844,15 @@ where
         let len = self.effective_len();
         assert!(index < len, "swap_remove index out of bounds");
         let new_len = len - 1;
-        // `as_mut_slice()` returns a bounds-checked `&mut [T]` of length
-        // `effective_len`, so `index` and `new_len` are both in-bounds.
+        let item_size = core::mem::size_of::<T>();
+        let idx_offset = Self::ITEMS_OFFSET + index * item_size;
+        let last_offset = Self::ITEMS_OFFSET + new_len * item_size;
         let removed = {
-            let items = self.as_mut_slice();
-            let value = items[index];
+            let bytes = self.guard_bytes_mut();
+            let value =
+                bytemuck::pod_read_unaligned::<T>(&bytes[idx_offset..idx_offset + item_size]);
             if index != new_len {
-                items[index] = items[new_len];
+                bytes.copy_within(last_offset..last_offset + item_size, idx_offset);
             }
             value
         };
