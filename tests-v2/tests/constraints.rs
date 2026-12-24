@@ -369,6 +369,51 @@ fn address_field_path_mismatch_rejected() {
     assert_custom(&result, CONSTRAINT_ADDRESS);
 }
 
+#[test]
+fn repeated_addresses_must_all_match() {
+    let (mut svm, payer, authority) = setup();
+    let authority_key = authority.pubkey();
+    let first = init_data(&mut svm, &payer, &authority_key);
+    let second = Pubkey::new_unique();
+    let mut data = svm.get_account(&first).expect("initialized account");
+    svm.set_account(second, data.clone())
+        .expect("second account");
+
+    let check = |svm: &mut LiteSVM, first, second, authority| {
+        call_raw(
+            svm,
+            &payer,
+            21,
+            vec![
+                AccountMeta::new_readonly(first, false),
+                AccountMeta::new_readonly(second, false),
+                AccountMeta::new_readonly(authority, false),
+            ],
+            &[],
+        )
+    };
+    check(&mut svm, first, second, authority_key).expect("both addresses match");
+
+    let mismatched = Pubkey::new_unique();
+    let discriminator_size = <constraints::Data as anchor_lang::Discriminator>::DISCRIMINATOR.len();
+    data.data[discriminator_size..discriminator_size + 32].copy_from_slice(payer.pubkey().as_ref());
+    svm.set_account(mismatched, data)
+        .expect("account with a different authority");
+
+    assert_custom(
+        &check(&mut svm, first, mismatched, authority_key),
+        ERR_BAD_SECOND,
+    );
+    assert_custom(
+        &check(&mut svm, mismatched, second, authority_key),
+        ERR_BAD_FIRST,
+    );
+    assert_custom(
+        &check(&mut svm, first, second, payer.pubkey()),
+        ERR_BAD_FIRST,
+    );
+}
+
 // ---- 5. owner = expr -------------------------------------------------------
 
 #[test]

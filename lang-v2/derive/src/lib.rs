@@ -1383,9 +1383,8 @@ fn impl_accounts(input: &DeriveInput) -> TokenStream2 {
     //   * `has_one = X` on field `f` → push `f` to `X.relations`.
     //   * `address = <sibling>.<f>` on `f` (the v1-encodable shape) →
     //     same inverse as if `<sibling>` had written `has_one = f`: push
-    //     `<sibling>` to `f.relations`. The non-encodable shapes (const
-    //     paths, subfield name ≠ `f`) leave `idl_address_v1_source = None`
-    //     and land in the `address` JSON key instead.
+    //     `<sibling>` to `f.relations`. Other address expressions can
+    //     provide the separate `address` JSON hint.
     let relations_by_target: std::collections::HashMap<String, Vec<String>> = {
         let mut m: std::collections::HashMap<String, Vec<String>> =
             std::collections::HashMap::new();
@@ -1394,8 +1393,10 @@ fn impl_accounts(input: &DeriveInput) -> TokenStream2 {
             for target in &f.idl_has_one {
                 m.entry(target.clone()).or_default().push(src.clone());
             }
-            if let Some(sibling) = &f.idl_address_v1_source {
-                m.entry(src.clone()).or_default().push(sibling.clone());
+            if !f.idl_address_v1_sources.is_empty() {
+                m.entry(src)
+                    .or_default()
+                    .extend(f.idl_address_v1_sources.iter().cloned());
             }
         }
         m
