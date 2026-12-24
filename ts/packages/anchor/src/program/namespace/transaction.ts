@@ -61,7 +61,7 @@ export default class TransactionFactory {
  * from the provider. Requesting version 1 for the call with such
  * instructions throws, as they would silently have no effect.
  */
-function resolveTransactionVersion(
+export function resolveTransactionVersion(
   requested: TransactionVersion | undefined,
   providerVersion: TransactionVersion | undefined,
   instructions: Instruction[]
