@@ -25,6 +25,7 @@ The minor version will be incremented upon a breaking change and the patch versi
 - lang-v2: Generate event helpers for dynamic `declare_program!` events and recognize `anchor_lang::Vec` in `InitSpace` ([#5460](https://github.com/otter-sec/anchor/pull/5460)).
 - lang-v2: Use the same owned UTF-8 string type for `declare_program!` on host and SBF ([#5461](https://github.com/otter-sec/anchor/pull/5461)).
 - lang-v2: Preserve `BTreeMap`/`BTreeSet` uniqueness and ordering in target-side `declare_program!` types ([#5462](https://github.com/otter-sec/anchor/pull/5462)).
+- lang-v2: Restore v1-style boxed account wrappers under `compat` for migration support ([#5463](https://github.com/otter-sec/anchor/pull/5463)).
 
 ### Breaking
 
