@@ -3,6 +3,7 @@
 use {
     crate::Vec,
     core::{
+        borrow::Borrow,
         fmt,
         hash::{Hash, Hasher},
         ops::Deref,
@@ -85,6 +86,12 @@ impl From<alloc::string::String> for String {
     }
 }
 
+impl From<String> for alloc::string::String {
+    fn from(value: String) -> Self {
+        value.as_str().into()
+    }
+}
+
 impl TryFrom<Vec<u8>> for String {
     type Error = str::Utf8Error;
 
@@ -95,6 +102,12 @@ impl TryFrom<Vec<u8>> for String {
 
 impl AsRef<str> for String {
     fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl Borrow<str> for String {
+    fn borrow(&self) -> &str {
         self.as_str()
     }
 }
