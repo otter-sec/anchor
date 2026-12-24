@@ -348,7 +348,7 @@ fn declared_scalar_and_defined_args_serialize_after_discriminator() {
 fn declared_vec_and_string_args_compile_and_include_discriminator() {
     let data = external::instruction::BytesAndString {
         payload: anchor_lang::Vec::from([1, 2, 3]),
-        label: "anchor".to_string(),
+        label: "anchor".into(),
     }
     .data();
 

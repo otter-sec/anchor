@@ -27,7 +27,7 @@ pub struct Vector2 {
 pub struct Profile {
     pub owner: Owner,
     #[max_len(limits::NAME)]
-    pub name: alloc::string::String,
+    pub name: anchor_lang::String,
 }
 
 #[account(borsh)]
@@ -81,7 +81,7 @@ pub mod init_space_usability {
     #[discrim = 1]
     pub fn init_profile(ctx: &mut Context<InitProfile>) -> Result<()> {
         ctx.accounts.profile.owner = *ctx.accounts.payer.account().address();
-        ctx.accounts.profile.name = alloc::string::String::from("init-space");
+        ctx.accounts.profile.name = "init-space".into();
         Ok(())
     }
 

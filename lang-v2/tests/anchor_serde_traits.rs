@@ -8,7 +8,7 @@
 
 use anchor_lang::{
     event, prelude::Address, AnchorDeserialize, AnchorSerialize, Discriminator, Event,
-    Vec as AnchorVec, BORSH_CONFIG,
+    String as AnchorString, Vec as AnchorVec, BORSH_CONFIG,
 };
 
 #[event]
@@ -34,6 +34,11 @@ pub struct FloatPayload {
 #[derive(AnchorDeserialize)]
 pub struct ReadOnly {
     pub a: u64,
+}
+
+#[derive(Debug, PartialEq, AnchorSerialize, AnchorDeserialize)]
+pub struct AnchorStringPayload {
+    pub value: AnchorString,
 }
 
 /// The shape of `anchor_client::handle_program_log`: only the two public
@@ -129,6 +134,32 @@ fn wrong_discriminator_is_not_decoded() {
     .data();
     bytes[0] ^= 0xff;
     assert_eq!(decode_event::<Uploaded>(&bytes), None);
+}
+
+#[test]
+fn anchor_string_round_trips_and_rejects_invalid_utf8() {
+    let value = AnchorStringPayload {
+        value: "hello, 世界".into(),
+    };
+    assert_eq!(roundtrip(&value), value);
+
+    let mut invalid = AnchorVec::from([4, 0, 0, 0, 0xff, 0xfe, 0xfd, 0xfc]);
+    assert!(
+        anchor_lang::wincode::config::deserialize::<AnchorString, _>(&mut invalid, BORSH_CONFIG)
+            .is_err()
+    );
+}
+
+#[test]
+fn anchor_string_supports_host_string_interop() {
+    let value: AnchorString = "hello".into();
+    assert_eq!(
+        <AnchorString as core::borrow::Borrow<str>>::borrow(&value),
+        "hello"
+    );
+
+    let host: std::string::String = value.into();
+    assert_eq!(host, "hello");
 }
 
 #[test]

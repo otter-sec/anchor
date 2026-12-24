@@ -133,7 +133,7 @@ fn declared_surface_complex_types_compile_and_serialize() {
         enabled: true,
         small: -7,
         count: 99,
-        maybe_label: Some("surface".to_string()),
+        maybe_label: Some("surface".into()),
         keys: anchor_lang::Vec::from([owner]),
         pair: [-1, 2],
     };

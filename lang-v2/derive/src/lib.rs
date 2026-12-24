@@ -3035,7 +3035,6 @@ fn gen_declared_program(
         .ok_or_else(|| syn::Error::new(name.span(), "IDL is missing instructions array"))?;
     validate_declare_program_discriminators(idl, name.span())?;
 
-    let dynamic_type_names = declare_program_dynamic_type_names(idl);
     let types = gen_declare_program_types(idl)?;
     let type_idents = gen_declare_program_type_idents(idl)?;
     let type_reexports = type_idents
@@ -3105,30 +3104,26 @@ fn gen_declared_program(
                 )
             })?;
             let host_ty = declare_idl_type_to_tokens(ty_value, name.span())?;
-            let target_ty = declare_idl_type_to_borrowed_tokens_with_generics(
+            let target_ty = declare_idl_type_to_tokens_with_generics(
                 ty_value,
                 name.span(),
                 &std::collections::BTreeSet::new(),
-                &dynamic_type_names,
             )?;
             host_arg_decls.push(quote! { #arg_ident: #host_ty });
             target_arg_decls.push(quote! { #arg_ident: #target_ty });
             arg_uses.push(quote! { let _ = #arg_ident; });
         }
         let (host_return_ty, target_return_ty) = if let Some(returns) = ix.get("returns") {
-            (
-                declare_idl_type_to_tokens(returns, name.span())?,
-                declare_idl_type_to_borrowed_tokens_with_generics(
-                    returns,
-                    name.span(),
-                    &std::collections::BTreeSet::new(),
-                    &dynamic_type_names,
-                )?,
-            )
+            let host = declare_idl_type_to_tokens(returns, name.span())?;
+            let target = declare_idl_type_to_tokens_with_generics(
+                returns,
+                name.span(),
+                &std::collections::BTreeSet::new(),
+            )?;
+            (host, target)
         } else {
             (quote! { () }, quote! { () })
         };
-
         handlers.push(quote! {
             #[cfg(not(any(target_os = "solana", target_arch = "bpf")))]
             #[discrim = [#(#discrim_tokens),*]]
@@ -3142,7 +3137,7 @@ fn gen_declared_program(
 
             #[cfg(any(target_os = "solana", target_arch = "bpf"))]
             #[discrim = [#(#discrim_tokens),*]]
-            pub fn #ix_ident<'ix>(
+            pub fn #ix_ident(
                 _ctx: &mut anchor_lang::Context<#accounts_ident>,
                 #(#target_arg_decls),*
             ) -> anchor_lang::Result<#target_return_ty> {
@@ -3645,113 +3640,10 @@ fn collect_declare_account_group(
     Ok(generated_name)
 }
 
-fn declare_idl_type_uses_borrowed_data(
-    value: &serde_json::Value,
-    dynamic_type_names: &std::collections::BTreeSet<String>,
-) -> bool {
-    if value.as_str() == Some("string") {
-        return true;
-    }
-    if let Some(defined) = value.get("defined") {
-        let name = defined
-            .as_str()
-            .or_else(|| defined.get("name").and_then(serde_json::Value::as_str));
-        if name.is_some_and(|name| dynamic_type_names.contains(name)) {
-            return true;
-        }
-        return defined
-            .get("generics")
-            .and_then(serde_json::Value::as_array)
-            .is_some_and(|generics| {
-                generics.iter().any(|generic| {
-                    generic.get("type").is_some_and(|ty| {
-                        declare_idl_type_uses_borrowed_data(ty, dynamic_type_names)
-                    })
-                })
-            });
-    }
-    value
-        .get("vec")
-        .or_else(|| value.get("option"))
-        .is_some_and(|inner| declare_idl_type_uses_borrowed_data(inner, dynamic_type_names))
-        || value
-            .get("array")
-            .and_then(serde_json::Value::as_array)
-            .and_then(|array| array.first())
-            .is_some_and(|inner| declare_idl_type_uses_borrowed_data(inner, dynamic_type_names))
-}
-
-fn declare_idl_fields_use_borrowed_data(
-    fields: &[serde_json::Value],
-    dynamic_type_names: &std::collections::BTreeSet<String>,
-) -> bool {
-    fields.iter().any(|field| {
-        declare_idl_type_uses_borrowed_data(field.get("type").unwrap_or(field), dynamic_type_names)
-    })
-}
-
-fn declare_idl_definition_uses_borrowed_data(
-    definition: &serde_json::Value,
-    dynamic_type_names: &std::collections::BTreeSet<String>,
-) -> bool {
-    let Some(ty) = definition.get("type") else {
-        return false;
-    };
-    match ty.get("kind").and_then(serde_json::Value::as_str) {
-        Some("struct") => ty
-            .get("fields")
-            .and_then(serde_json::Value::as_array)
-            .is_some_and(|fields| declare_idl_fields_use_borrowed_data(fields, dynamic_type_names)),
-        Some("enum") => ty
-            .get("variants")
-            .and_then(serde_json::Value::as_array)
-            .is_some_and(|variants| {
-                variants.iter().any(|variant| {
-                    variant
-                        .get("fields")
-                        .and_then(serde_json::Value::as_array)
-                        .is_some_and(|fields| {
-                            declare_idl_fields_use_borrowed_data(fields, dynamic_type_names)
-                        })
-                })
-            }),
-        Some("type") => ty
-            .get("alias")
-            .is_some_and(|alias| declare_idl_type_uses_borrowed_data(alias, dynamic_type_names)),
-        _ => false,
-    }
-}
-
-fn declare_program_dynamic_type_names(
-    idl: &serde_json::Value,
-) -> std::collections::BTreeSet<String> {
-    let definitions = idl
-        .get("types")
-        .and_then(serde_json::Value::as_array)
-        .map(Vec::as_slice)
-        .unwrap_or_default();
-    let mut dynamic = std::collections::BTreeSet::new();
-    loop {
-        let before = dynamic.len();
-        for definition in definitions {
-            let Some(name) = definition.get("name").and_then(serde_json::Value::as_str) else {
-                continue;
-            };
-            if declare_idl_definition_uses_borrowed_data(definition, &dynamic) {
-                dynamic.insert(name.to_string());
-            }
-        }
-        if dynamic.len() == before {
-            return dynamic;
-        }
-    }
-}
-
 fn gen_declare_program_types(idl: &serde_json::Value) -> syn::Result<Vec<TokenStream2>> {
-    let dynamic_type_names = declare_program_dynamic_type_names(idl);
     let type_idents = gen_declare_program_type_idents(idl)?;
-    let host = gen_declare_program_types_for_target(idl, false, &dynamic_type_names)?;
-    let target = gen_declare_program_types_for_target(idl, true, &dynamic_type_names)?;
+    let host = gen_declare_program_types_for_target(idl, true)?;
+    let target = gen_declare_program_types_for_target(idl, false)?;
     Ok(vec![quote! {
         #[cfg(not(any(target_os = "solana", target_arch = "bpf")))]
         mod __anchor_declared_types_host {
@@ -3773,8 +3665,7 @@ fn gen_declare_program_types(idl: &serde_json::Value) -> syn::Result<Vec<TokenSt
 
 fn gen_declare_program_types_for_target(
     idl: &serde_json::Value,
-    borrowed: bool,
-    dynamic_type_names: &std::collections::BTreeSet<String>,
+    include_idl_impl: bool,
 ) -> syn::Result<Vec<TokenStream2>> {
     let Some(types) = idl.get("types").and_then(serde_json::Value::as_array) else {
         return Ok(Vec::new());
@@ -3807,11 +3698,7 @@ fn gen_declare_program_types_for_target(
         } else {
             quote! { #repr }
         };
-        let type_is_dynamic = dynamic_type_names.contains(name);
-        let mut generics = gen_declare_program_type_generics(ty_def, ident.span())?;
-        if borrowed && type_is_dynamic {
-            generics = generics.with_borrowed_lifetime();
-        }
+        let generics = gen_declare_program_type_generics(ty_def, ident.span())?;
         let account_entry = account_entries.get(name).copied();
         let discriminator = account_entry
             .and_then(|account| account.get("discriminator"))
@@ -3857,28 +3744,12 @@ fn gen_declare_program_types_for_target(
         let idl_account_entry =
             account_entry.map(|account| syn::LitStr::new(&account.to_string(), ident.span()));
         let kind = json_str(type_obj, "kind", ident.span())?;
-        if borrowed && type_is_dynamic && serialization.is_bytemuck() {
-            return Err(syn::Error::new(
-                ident.span(),
-                "dynamic declare_program! types cannot use bytemuck serialization",
-            ));
-        }
-        let borsh_derives = if borrowed && type_is_dynamic {
-            quote! {
-                #[derive(
-                    Clone,
-                    anchor_lang::AnchorDeserialize,
-                    anchor_lang::AnchorSerialize,
-                )]
-            }
-        } else {
-            quote! {
-                #[derive(
-                    Clone,
-                    anchor_lang::AnchorDeserialize,
-                    anchor_lang::AnchorSerialize,
-                )]
-            }
+        let borsh_derives = quote! {
+            #[derive(
+                Clone,
+                anchor_lang::AnchorDeserialize,
+                anchor_lang::AnchorSerialize,
+            )]
         };
         match kind {
             "struct" => {
@@ -3895,14 +3766,12 @@ fn gen_declare_program_types_for_target(
                             ident.span(),
                             true,
                             &generics.const_generic_names,
-                            borrowed,
-                            dynamic_type_names,
                         )?
                     }
                     None => DeclareTypeFields::Unit,
                 };
                 let idl_field_tys = fields.tys();
-                let idl_impl = (!borrowed).then(|| {
+                let idl_impl = include_idl_impl.then(|| {
                     gen_declare_program_idl_account_type_impl(
                         &ident,
                         &generics,
@@ -3913,7 +3782,6 @@ fn gen_declare_program_types_for_target(
                 });
                 let account_deserialize_impl = account_entry
                     .as_ref()
-                    .filter(|_| !borrowed || !type_is_dynamic)
                     .map(|_| {
                         gen_declare_program_account_deserialize_impl(
                             &ident,
@@ -4038,8 +3906,6 @@ fn gen_declare_program_types_for_target(
                         ident.span(),
                         false,
                         &generics.const_generic_names,
-                        borrowed,
-                        dynamic_type_names,
                     )?;
                     idl_field_tys.extend(fields.tys().iter().cloned());
                     match fields {
@@ -4054,7 +3920,7 @@ fn gen_declare_program_types_for_target(
                         }
                     }
                 }
-                let idl_impl = (!borrowed).then(|| {
+                let idl_impl = include_idl_impl.then(|| {
                     gen_declare_program_idl_account_type_impl(
                         &ident,
                         &generics,
@@ -4082,11 +3948,9 @@ fn gen_declare_program_types_for_target(
                         format!("type alias `{name}` is missing alias"),
                     )
                 })?;
-                let alias = declare_idl_type_to_tokens_for_target(
+                let alias = declare_idl_type_to_tokens_with_generics(
                     alias,
                     ident.span(),
-                    borrowed,
-                    dynamic_type_names,
                     &generics.const_generic_names,
                 )?;
                 let impl_generics = &generics.impl_generics;
@@ -4280,7 +4144,6 @@ fn gen_declare_program_events(idl: &serde_json::Value) -> syn::Result<TokenStrea
         })
         .collect();
 
-    let dynamic_type_names = declare_program_dynamic_type_names(idl);
     let mut event_reexports = Vec::new();
     let mut impls = Vec::new();
     let mut parser_variants = Vec::new();
@@ -4309,7 +4172,6 @@ fn gen_declare_program_events(idl: &serde_json::Value) -> syn::Result<TokenStrea
             )
         })?;
         let serialization = declare_type_serialization(ty_def, span)?;
-        let is_dynamic = dynamic_type_names.contains(name);
         let bounded_methods = event_buffer_methods();
 
         event_reexports.push(quote! { pub use super::#ident; });
@@ -4365,69 +4227,15 @@ fn gen_declare_program_events(idl: &serde_json::Value) -> syn::Result<TokenStrea
         };
 
         let discriminator: Vec<_> = discriminator.collect();
-        let implementations = if is_dynamic {
-            let host_event_impl = event_impl.clone();
-            quote! {
-                #[cfg(not(any(target_os = "solana", target_arch = "bpf")))]
-                impl anchor_lang::Discriminator for #ident {
-                    const DISCRIMINATOR: &'static [u8] = &[#(#discriminator),*];
-                }
-
-                #[cfg(not(any(target_os = "solana", target_arch = "bpf")))]
-                #host_event_impl
-
-                #[cfg(any(target_os = "solana", target_arch = "bpf"))]
-                impl<'ix> anchor_lang::Discriminator for #ident<'ix> {
-                    const DISCRIMINATOR: &'static [u8] = &[#(#discriminator),*];
-                }
-
-                #[cfg(any(target_os = "solana", target_arch = "bpf"))]
-                impl<'ix> anchor_lang::Event for #ident<'ix> {
-                    fn try_write_data(
-                        &self,
-                        data: &mut anchor_lang::Vec<u8>,
-                    ) -> anchor_lang::Result<()> {
-                        let start = data.len();
-                        let result = (|| {
-                            data.try_extend_from_slice(
-                                <Self as anchor_lang::Discriminator>::DISCRIMINATOR,
-                            )
-                            .map_err(|_| anchor_lang::Error::InvalidInstructionData)?;
-                            anchor_lang::wincode::config::serialize_into(
-                                &mut *data,
-                                self,
-                                anchor_lang::BORSH_CONFIG,
-                            )
-                            .map_err(|_| anchor_lang::Error::InvalidInstructionData)
-                        })();
-                        if result.is_err() {
-                            data.truncate(start);
-                        }
-                        result
-                    }
-                }
-
-                #[cfg(not(any(target_os = "solana", target_arch = "bpf")))]
-                impl #ident {
-                    #bounded_methods
-                }
-
-                #[cfg(any(target_os = "solana", target_arch = "bpf"))]
-                impl<'ix> #ident<'ix> {
-                    #bounded_methods
-                }
+        let implementations = quote! {
+            impl anchor_lang::Discriminator for #ident {
+                const DISCRIMINATOR: &'static [u8] = &[#(#discriminator),*];
             }
-        } else {
-            quote! {
-                impl anchor_lang::Discriminator for #ident {
-                    const DISCRIMINATOR: &'static [u8] = &[#(#discriminator),*];
-                }
 
-                #event_impl
+            #event_impl
 
-                impl #ident {
-                    #bounded_methods
-                }
+            impl #ident {
+                #bounded_methods
             }
         };
         impls.push(implementations);
@@ -4689,32 +4497,9 @@ impl DeclareTypeFields {
 struct DeclareTypeGenerics {
     impl_generics: TokenStream2,
     ty_generics: TokenStream2,
-    impl_params: Vec<TokenStream2>,
-    ty_params: Vec<TokenStream2>,
     idl_where_clause: TokenStream2,
     pod_where_clause: TokenStream2,
     const_generic_names: std::collections::BTreeSet<String>,
-    borrowed_lifetime: bool,
-}
-
-impl DeclareTypeGenerics {
-    fn with_borrowed_lifetime(mut self) -> Self {
-        self.borrowed_lifetime = true;
-        self.refresh_generics();
-        self
-    }
-
-    fn refresh_generics(&mut self) {
-        let impl_params = &self.impl_params;
-        let ty_params = &self.ty_params;
-        if self.borrowed_lifetime {
-            self.impl_generics = quote! { <'ix #(, #impl_params)*> };
-            self.ty_generics = quote! { <'ix #(, #ty_params)*> };
-        } else {
-            self.impl_generics = quote! { <#(#impl_params),*> };
-            self.ty_generics = quote! { <#(#ty_params),*> };
-        }
-    }
 }
 
 fn gen_declare_program_type_generics(
@@ -4725,12 +4510,9 @@ fn gen_declare_program_type_generics(
         return Ok(DeclareTypeGenerics {
             impl_generics: quote! {},
             ty_generics: quote! {},
-            impl_params: Vec::new(),
-            ty_params: Vec::new(),
             idl_where_clause: quote! {},
             pod_where_clause: quote! {},
             const_generic_names: std::collections::BTreeSet::new(),
-            borrowed_lifetime: false,
         });
     };
     let mut impl_params = Vec::new();
@@ -4785,12 +4567,9 @@ fn gen_declare_program_type_generics(
     Ok(DeclareTypeGenerics {
         impl_generics,
         ty_generics,
-        impl_params,
-        ty_params,
         idl_where_clause,
         pod_where_clause,
         const_generic_names,
-        borrowed_lifetime: false,
     })
 }
 
@@ -5000,8 +4779,6 @@ fn gen_declare_program_type_fields(
     span: proc_macro2::Span,
     public: bool,
     const_generic_names: &std::collections::BTreeSet<String>,
-    borrowed: bool,
-    dynamic_type_names: &std::collections::BTreeSet<String>,
 ) -> syn::Result<DeclareTypeFields> {
     let visibility = public.then(|| quote! { pub });
     let field_shape = serde_json::from_value::<anchor_lang_idl::types::IdlDefinedFields>(
@@ -5021,13 +4798,8 @@ fn gen_declare_program_type_fields(
                         format!("failed to normalize IDL field `{field_name}` type: {err}"),
                     )
                 })?;
-                let ty = declare_idl_type_to_tokens_for_target(
-                    &ty_value,
-                    span,
-                    borrowed,
-                    dynamic_type_names,
-                    const_generic_names,
-                )?;
+                let ty =
+                    declare_idl_type_to_tokens_with_generics(&ty_value, span, const_generic_names)?;
                 let field_ident = Ident::new(&to_snake_case(field_name), span);
                 field_tokens.push(quote! { #visibility #field_ident: #ty, });
                 field_tys.push(ty);
@@ -5047,13 +4819,8 @@ fn gen_declare_program_type_fields(
                         format!("failed to normalize tuple field type for declare_program!: {err}"),
                     )
                 })?;
-                let ty = declare_idl_type_to_tokens_for_target(
-                    &ty_value,
-                    span,
-                    borrowed,
-                    dynamic_type_names,
-                    const_generic_names,
-                )?;
+                let ty =
+                    declare_idl_type_to_tokens_with_generics(&ty_value, span, const_generic_names)?;
                 field_tokens.push(quote! { #visibility #ty });
                 field_tys.push(ty);
             }
@@ -5077,37 +4844,6 @@ fn declare_idl_type_to_tokens_with_generics(
     span: proc_macro2::Span,
     const_generic_names: &std::collections::BTreeSet<String>,
 ) -> syn::Result<TokenStream2> {
-    declare_idl_type_to_tokens_for_target(
-        value,
-        span,
-        false,
-        &std::collections::BTreeSet::new(),
-        const_generic_names,
-    )
-}
-
-fn declare_idl_type_to_borrowed_tokens_with_generics(
-    value: &serde_json::Value,
-    span: proc_macro2::Span,
-    const_generic_names: &std::collections::BTreeSet<String>,
-    dynamic_type_names: &std::collections::BTreeSet<String>,
-) -> syn::Result<TokenStream2> {
-    declare_idl_type_to_tokens_for_target(
-        value,
-        span,
-        true,
-        dynamic_type_names,
-        const_generic_names,
-    )
-}
-
-fn declare_idl_type_to_tokens_for_target(
-    value: &serde_json::Value,
-    span: proc_macro2::Span,
-    borrowed: bool,
-    dynamic_type_names: &std::collections::BTreeSet<String>,
-    const_generic_names: &std::collections::BTreeSet<String>,
-) -> syn::Result<TokenStream2> {
     if let Some(s) = value.as_str() {
         return Ok(match s {
             "bool" => quote! { bool },
@@ -5124,8 +4860,7 @@ fn declare_idl_type_to_tokens_for_target(
             "u128" => quote! { u128 },
             "i128" => quote! { i128 },
             "bytes" => quote! { anchor_lang::Vec<u8> },
-            "string" if borrowed => quote! { &'ix str },
-            "string" => quote! { anchor_lang::__idl::string::String },
+            "string" => quote! { anchor_lang::String },
             "pubkey" => quote! { anchor_lang::Address },
             other => {
                 return Err(syn::Error::new(
@@ -5153,27 +4888,9 @@ fn declare_idl_type_to_tokens_for_target(
                     "BTreeMap requires key and value types",
                 ));
             }
-            let key = declare_idl_generic_arg_to_tokens_for_target(
-                &generics[0],
-                span,
-                const_generic_names,
-                borrowed,
-                dynamic_type_names,
-            )?;
-            let value = declare_idl_generic_arg_to_tokens_for_target(
-                &generics[1],
-                span,
-                const_generic_names,
-                borrowed,
-                dynamic_type_names,
-            )?;
-            return Ok(if borrowed {
-                quote! {
-                    anchor_lang::Vec<(#key, #value)>
-                }
-            } else {
-                quote! { anchor_lang::__idl::collections::BTreeMap<#key, #value> }
-            });
+            let key = declare_idl_generic_arg_to_tokens(&generics[0], span, const_generic_names)?;
+            let value = declare_idl_generic_arg_to_tokens(&generics[1], span, const_generic_names)?;
+            return Ok(quote! { anchor_lang::__idl::collections::BTreeMap<#key, #value> });
         }
         if defined_name == "BTreeSet" {
             let generics = defined
@@ -5183,20 +4900,9 @@ fn declare_idl_type_to_tokens_for_target(
             if generics.len() != 1 {
                 return Err(syn::Error::new(span, "BTreeSet requires an element type"));
             }
-            let element = declare_idl_generic_arg_to_tokens_for_target(
-                &generics[0],
-                span,
-                const_generic_names,
-                borrowed,
-                dynamic_type_names,
-            )?;
-            return Ok(if borrowed {
-                quote! {
-                    anchor_lang::Vec<#element>
-                }
-            } else {
-                quote! { anchor_lang::__idl::collections::BTreeSet<#element> }
-            });
+            let element =
+                declare_idl_generic_arg_to_tokens(&generics[0], span, const_generic_names)?;
+            return Ok(quote! { anchor_lang::__idl::collections::BTreeSet<#element> });
         }
         let path = declare_idl_defined_builtin(defined_name).unwrap_or_else(|| {
             let ident = Ident::new(&to_type_name(defined_name), span);
@@ -5209,24 +4915,16 @@ fn declare_idl_type_to_tokens_for_target(
                 generics
                     .iter()
                     .map(|generic| {
-                        declare_idl_generic_arg_to_tokens_for_target(
-                            generic,
-                            span,
-                            const_generic_names,
-                            borrowed,
-                            dynamic_type_names,
-                        )
+                        declare_idl_generic_arg_to_tokens(generic, span, const_generic_names)
                     })
                     .collect::<syn::Result<Vec<_>>>()
             })
             .transpose()?
             .unwrap_or_default();
-        let needs_lifetime = borrowed && dynamic_type_names.contains(defined_name);
-        return Ok(match (needs_lifetime, generic_args.is_empty()) {
-            (true, true) => quote! { #path<'ix> },
-            (true, false) => quote! { #path<'ix, #(#generic_args),*> },
-            (false, true) => path,
-            (false, false) => quote! { #path<#(#generic_args),*> },
+        return Ok(if generic_args.is_empty() {
+            path
+        } else {
+            quote! { #path<#(#generic_args),*> }
         });
     }
     if let Some(generic) = value.get("generic").and_then(serde_json::Value::as_str) {
@@ -5234,23 +4932,11 @@ fn declare_idl_type_to_tokens_for_target(
         return Ok(quote! { #ident });
     }
     if let Some(inner) = value.get("vec") {
-        let inner = declare_idl_type_to_tokens_for_target(
-            inner,
-            span,
-            borrowed,
-            dynamic_type_names,
-            const_generic_names,
-        )?;
+        let inner = declare_idl_type_to_tokens_with_generics(inner, span, const_generic_names)?;
         return Ok(quote! { anchor_lang::Vec<#inner> });
     }
     if let Some(inner) = value.get("option") {
-        let inner = declare_idl_type_to_tokens_for_target(
-            inner,
-            span,
-            borrowed,
-            dynamic_type_names,
-            const_generic_names,
-        )?;
+        let inner = declare_idl_type_to_tokens_with_generics(inner, span, const_generic_names)?;
         return Ok(quote! { Option<#inner> });
     }
     if let Some(array) = value.get("array").and_then(serde_json::Value::as_array) {
@@ -5260,13 +4946,7 @@ fn declare_idl_type_to_tokens_for_target(
                 "IDL array type must have two elements",
             ));
         }
-        let inner = declare_idl_type_to_tokens_for_target(
-            &array[0],
-            span,
-            borrowed,
-            dynamic_type_names,
-            const_generic_names,
-        )?;
+        let inner = declare_idl_type_to_tokens_with_generics(&array[0], span, const_generic_names)?;
         let len = declare_idl_array_len_to_tokens(&array[1], span)?;
         return Ok(quote! { [#inner; #len] });
     }
@@ -5321,12 +5001,10 @@ fn declare_idl_array_len_to_tokens(
     ))
 }
 
-fn declare_idl_generic_arg_to_tokens_for_target(
+fn declare_idl_generic_arg_to_tokens(
     value: &serde_json::Value,
     span: proc_macro2::Span,
     const_generic_names: &std::collections::BTreeSet<String>,
-    borrowed: bool,
-    dynamic_type_names: &std::collections::BTreeSet<String>,
 ) -> syn::Result<TokenStream2> {
     match json_str(value, "kind", span)? {
         "type" => {
@@ -5336,13 +5014,7 @@ fn declare_idl_generic_arg_to_tokens_for_target(
                     format!("generic type arg is missing type in `{value}`"),
                 )
             })?;
-            declare_idl_type_to_tokens_for_target(
-                ty,
-                span,
-                borrowed,
-                dynamic_type_names,
-                const_generic_names,
-            )
+            declare_idl_type_to_tokens_with_generics(ty, span, const_generic_names)
         }
         "const" => {
             let value = json_str(value, "value", span)?;
@@ -8656,16 +8328,19 @@ mod tests {
     #[test]
     fn declare_idl_bytes_use_owned_vectors_on_both_targets() {
         let bytes = json!("bytes");
-        let names = std::collections::BTreeSet::new();
         let span = proc_macro2::Span::call_site();
 
-        assert!(!declare_idl_type_uses_borrowed_data(&bytes, &names));
-        for borrowed in [false, true] {
-            let tokens =
-                declare_idl_type_to_tokens_for_target(&bytes, span, borrowed, &names, &names)
-                    .unwrap();
-            assert_eq!(tokens.to_string(), "anchor_lang :: Vec < u8 >");
-        }
+        let tokens = declare_idl_type_to_tokens(&bytes, span).unwrap();
+        assert_eq!(tokens.to_string(), "anchor_lang :: Vec < u8 >");
+    }
+
+    #[test]
+    fn declare_idl_strings_use_owned_runtime_types_on_both_targets() {
+        let string = json!("string");
+        let span = proc_macro2::Span::call_site();
+
+        let tokens = declare_idl_type_to_tokens(&string, span).unwrap();
+        assert_eq!(tokens.to_string(), "anchor_lang :: String");
     }
 
     #[test]
