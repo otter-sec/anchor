@@ -3108,6 +3108,7 @@ fn gen_declared_program(
                 ty_value,
                 name.span(),
                 &std::collections::BTreeSet::new(),
+                true,
             )?;
             host_arg_decls.push(quote! { #arg_ident: #host_ty });
             target_arg_decls.push(quote! { #arg_ident: #target_ty });
@@ -3119,6 +3120,7 @@ fn gen_declared_program(
                 returns,
                 name.span(),
                 &std::collections::BTreeSet::new(),
+                true,
             )?;
             (host, target)
         } else {
@@ -3766,6 +3768,7 @@ fn gen_declare_program_types_for_target(
                             ident.span(),
                             true,
                             &generics.const_generic_names,
+                            !include_idl_impl,
                         )?
                     }
                     None => DeclareTypeFields::Unit,
@@ -3906,6 +3909,7 @@ fn gen_declare_program_types_for_target(
                         ident.span(),
                         false,
                         &generics.const_generic_names,
+                        !include_idl_impl,
                     )?;
                     idl_field_tys.extend(fields.tys().iter().cloned());
                     match fields {
@@ -3952,6 +3956,7 @@ fn gen_declare_program_types_for_target(
                     alias,
                     ident.span(),
                     &generics.const_generic_names,
+                    !include_idl_impl,
                 )?;
                 let impl_generics = &generics.impl_generics;
                 out.push(quote! {
@@ -4779,6 +4784,7 @@ fn gen_declare_program_type_fields(
     span: proc_macro2::Span,
     public: bool,
     const_generic_names: &std::collections::BTreeSet<String>,
+    target: bool,
 ) -> syn::Result<DeclareTypeFields> {
     let visibility = public.then(|| quote! { pub });
     let field_shape = serde_json::from_value::<anchor_lang_idl::types::IdlDefinedFields>(
@@ -4798,8 +4804,12 @@ fn gen_declare_program_type_fields(
                         format!("failed to normalize IDL field `{field_name}` type: {err}"),
                     )
                 })?;
-                let ty =
-                    declare_idl_type_to_tokens_with_generics(&ty_value, span, const_generic_names)?;
+                let ty = declare_idl_type_to_tokens_with_generics(
+                    &ty_value,
+                    span,
+                    const_generic_names,
+                    target,
+                )?;
                 let field_ident = Ident::new(&to_snake_case(field_name), span);
                 field_tokens.push(quote! { #visibility #field_ident: #ty, });
                 field_tys.push(ty);
@@ -4819,8 +4829,12 @@ fn gen_declare_program_type_fields(
                         format!("failed to normalize tuple field type for declare_program!: {err}"),
                     )
                 })?;
-                let ty =
-                    declare_idl_type_to_tokens_with_generics(&ty_value, span, const_generic_names)?;
+                let ty = declare_idl_type_to_tokens_with_generics(
+                    &ty_value,
+                    span,
+                    const_generic_names,
+                    target,
+                )?;
                 field_tokens.push(quote! { #visibility #ty });
                 field_tys.push(ty);
             }
@@ -4836,13 +4850,14 @@ fn declare_idl_type_to_tokens(
     value: &serde_json::Value,
     span: proc_macro2::Span,
 ) -> syn::Result<TokenStream2> {
-    declare_idl_type_to_tokens_with_generics(value, span, &std::collections::BTreeSet::new())
+    declare_idl_type_to_tokens_with_generics(value, span, &std::collections::BTreeSet::new(), false)
 }
 
 fn declare_idl_type_to_tokens_with_generics(
     value: &serde_json::Value,
     span: proc_macro2::Span,
     const_generic_names: &std::collections::BTreeSet<String>,
+    target: bool,
 ) -> syn::Result<TokenStream2> {
     if let Some(s) = value.as_str() {
         return Ok(match s {
@@ -4888,9 +4903,15 @@ fn declare_idl_type_to_tokens_with_generics(
                     "BTreeMap requires key and value types",
                 ));
             }
-            let key = declare_idl_generic_arg_to_tokens(&generics[0], span, const_generic_names)?;
-            let value = declare_idl_generic_arg_to_tokens(&generics[1], span, const_generic_names)?;
-            return Ok(quote! { anchor_lang::__idl::collections::BTreeMap<#key, #value> });
+            let key =
+                declare_idl_generic_arg_to_tokens(&generics[0], span, const_generic_names, target)?;
+            let value =
+                declare_idl_generic_arg_to_tokens(&generics[1], span, const_generic_names, target)?;
+            return Ok(if target {
+                quote! { anchor_lang::__alloc::collections::BTreeMap<#key, #value> }
+            } else {
+                quote! { anchor_lang::__idl::collections::BTreeMap<#key, #value> }
+            });
         }
         if defined_name == "BTreeSet" {
             let generics = defined
@@ -4901,8 +4922,12 @@ fn declare_idl_type_to_tokens_with_generics(
                 return Err(syn::Error::new(span, "BTreeSet requires an element type"));
             }
             let element =
-                declare_idl_generic_arg_to_tokens(&generics[0], span, const_generic_names)?;
-            return Ok(quote! { anchor_lang::__idl::collections::BTreeSet<#element> });
+                declare_idl_generic_arg_to_tokens(&generics[0], span, const_generic_names, target)?;
+            return Ok(if target {
+                quote! { anchor_lang::__alloc::collections::BTreeSet<#element> }
+            } else {
+                quote! { anchor_lang::__idl::collections::BTreeSet<#element> }
+            });
         }
         let path = declare_idl_defined_builtin(defined_name).unwrap_or_else(|| {
             let ident = Ident::new(&to_type_name(defined_name), span);
@@ -4915,7 +4940,12 @@ fn declare_idl_type_to_tokens_with_generics(
                 generics
                     .iter()
                     .map(|generic| {
-                        declare_idl_generic_arg_to_tokens(generic, span, const_generic_names)
+                        declare_idl_generic_arg_to_tokens(
+                            generic,
+                            span,
+                            const_generic_names,
+                            target,
+                        )
                     })
                     .collect::<syn::Result<Vec<_>>>()
             })
@@ -4932,11 +4962,13 @@ fn declare_idl_type_to_tokens_with_generics(
         return Ok(quote! { #ident });
     }
     if let Some(inner) = value.get("vec") {
-        let inner = declare_idl_type_to_tokens_with_generics(inner, span, const_generic_names)?;
+        let inner =
+            declare_idl_type_to_tokens_with_generics(inner, span, const_generic_names, target)?;
         return Ok(quote! { anchor_lang::Vec<#inner> });
     }
     if let Some(inner) = value.get("option") {
-        let inner = declare_idl_type_to_tokens_with_generics(inner, span, const_generic_names)?;
+        let inner =
+            declare_idl_type_to_tokens_with_generics(inner, span, const_generic_names, target)?;
         return Ok(quote! { Option<#inner> });
     }
     if let Some(array) = value.get("array").and_then(serde_json::Value::as_array) {
@@ -4946,7 +4978,8 @@ fn declare_idl_type_to_tokens_with_generics(
                 "IDL array type must have two elements",
             ));
         }
-        let inner = declare_idl_type_to_tokens_with_generics(&array[0], span, const_generic_names)?;
+        let inner =
+            declare_idl_type_to_tokens_with_generics(&array[0], span, const_generic_names, target)?;
         let len = declare_idl_array_len_to_tokens(&array[1], span)?;
         return Ok(quote! { [#inner; #len] });
     }
@@ -5005,6 +5038,7 @@ fn declare_idl_generic_arg_to_tokens(
     value: &serde_json::Value,
     span: proc_macro2::Span,
     const_generic_names: &std::collections::BTreeSet<String>,
+    target: bool,
 ) -> syn::Result<TokenStream2> {
     match json_str(value, "kind", span)? {
         "type" => {
@@ -5014,7 +5048,7 @@ fn declare_idl_generic_arg_to_tokens(
                     format!("generic type arg is missing type in `{value}`"),
                 )
             })?;
-            declare_idl_type_to_tokens_with_generics(ty, span, const_generic_names)
+            declare_idl_type_to_tokens_with_generics(ty, span, const_generic_names, target)
         }
         "const" => {
             let value = json_str(value, "value", span)?;
