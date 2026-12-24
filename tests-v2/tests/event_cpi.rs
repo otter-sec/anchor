@@ -96,11 +96,11 @@ fn emit_cpi_from_handler_succeeds() {
 }
 
 #[test]
-fn emit_cpi_grows_caller_storage() {
+fn emit_cpi_large_event_succeeds() {
     let (mut svm, payer) = setup();
     let counter = initialize(&mut svm, &payer);
     let event_authority = event_authority_pda();
-    let data = event_cpi_test::instruction::EmitWithGrowingStorage {}.data();
+    let data = event_cpi_test::instruction::EmitLarge {}.data();
 
     send_instruction(
         &mut svm,
@@ -114,7 +114,7 @@ fn emit_cpi_grows_caller_storage() {
         &payer,
         &[],
     )
-    .expect("caller storage should grow before self-CPI");
+    .expect("large event should self-CPI successfully");
 
     assert_eq!(counter_value(&svm, counter), 2);
 }

@@ -13,6 +13,9 @@ The minor version will be incremented upon a breaking change and the patch versi
 ### Features
 
 - `declare_program!` exposes nested account groups through `accounts::nested` and `cpi::accounts::nested`.
+- Anchor v2 `Vec` converts from `std::vec::Vec` without copying and compares with slices, arrays, and `std::vec::Vec` ([#5438](https://github.com/otter-sec/anchor/pull/5438)).
+- Anchor v2 `Vec` adds `insert`, `try_insert`, `remove`, `retain`, and `retain_mut` ([#5438](https://github.com/otter-sec/anchor/pull/5438)).
+- Anchor v2 `Vec` starts growth at a minimum capacity like `std::vec::Vec`, avoiding dead copies on the SBF bump heap ([#5438](https://github.com/otter-sec/anchor/pull/5438)).
 
 ### Fixes
 
@@ -21,6 +24,13 @@ The minor version will be incremented upon a breaking change and the patch versi
 - ts-v2: Add 512 KiB of headroom to estimated loaded accounts data size limits, configurable with `getLoadedAccountsDataSizeLimitFromEstimate`, so that wallet-added instructions such as transaction guards fit ([#5437](https://github.com/otter-sec/anchor/pull/5437)).
 - ts-v2: Default version 1 messages whose limits are not estimated to 200,000 compute units per instruction, up to 1,400,000, like version 0, instead of 200,000 in total ([#5437](https://github.com/otter-sec/anchor/pull/5437)).
 - ts-v2: Let `sendAll` send messages depending on earlier ones of the batch: a message other than the first that fails to simulate gets the default limits instead of failing the batch ([#5437](https://github.com/otter-sec/anchor/pull/5437)).
+- Anchor v2 `Vec` implements `PartialOrd`, `Ord`, and `Hash`, so `declare_program!` compiles `bytes` keys of `BTreeMap` / `BTreeSet` ([#5438](https://github.com/otter-sec/anchor/pull/5438)).
+- lang-v2: Remove obsolete serialized-size estimation and restore growable CPI/event buffers ([#5458](https://github.com/otter-sec/anchor/pull/5458)).
+- lang-v2: Restore infallible `emit!`/`emit_cpi!` serialization and remove caller-storage macro forms ([#5459](https://github.com/otter-sec/anchor/pull/5459)).
+- lang-v2: Generate event helpers for dynamic `declare_program!` events and recognize `anchor_lang::Vec` in `InitSpace` ([#5460](https://github.com/otter-sec/anchor/pull/5460)).
+- lang-v2: Use the same owned UTF-8 string type for `declare_program!` on host and SBF ([#5461](https://github.com/otter-sec/anchor/pull/5461)).
+- lang-v2: Preserve `BTreeMap`/`BTreeSet` uniqueness and ordering in target-side `declare_program!` types ([#5462](https://github.com/otter-sec/anchor/pull/5462)).
+- lang-v2: Restore v1-style boxed account wrappers under `compat` for migration support ([#5463](https://github.com/otter-sec/anchor/pull/5463)).
 
 ### Breaking
 
