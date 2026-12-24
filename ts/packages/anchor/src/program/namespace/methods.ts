@@ -329,10 +329,13 @@ export class MethodsBuilder<
 
   /**
    * Set the version of the transaction message, overriding the provider's
-   * `transactionVersion`, which defaults to `1`.
+   * `transactionVersion`: `1` for `AnchorProvider` by default, else `0`.
+   * Without it, instructions using the compute budget program are built into
+   * a version 0 message, as version 1 messages ignore them.
    *
    * Version `1` messages cannot use address lookup tables and may not be
-   * supported by every wallet; use `0` in those cases.
+   * supported by every wallet; use `0` in those cases. Requesting `1` for a
+   * message with compute budget instructions throws.
    *
    * @param version transaction message version
    */
