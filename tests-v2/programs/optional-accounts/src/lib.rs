@@ -1,5 +1,7 @@
 use {
-    anchor_lang::prelude::*, core::ops::Deref, pinocchio::account::AccountView,
+    anchor_lang::{prelude::*, GetAddress, GetOptionalAddress},
+    core::ops::Deref,
+    pinocchio::account::AccountView,
     solana_program_error::ProgramError,
 };
 
@@ -44,6 +46,20 @@ impl AnchorAccount for SpyAccount {
 
     fn account(&self) -> &AccountView {
         &self.view
+    }
+}
+
+impl GetOptionalAddress for SpyAccount {
+    #[inline(always)]
+    fn get_optional_address(&self) -> Option<&'_ Address> {
+        Some(self.account_address())
+    }
+}
+
+impl GetAddress for SpyAccount {
+    #[inline(always)]
+    fn get_address(&self) -> &'_ Address {
+        self.account_address()
     }
 }
 

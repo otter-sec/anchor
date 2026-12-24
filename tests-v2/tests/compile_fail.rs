@@ -633,10 +633,8 @@ pub mod counter_ns {
 
     pub struct MinValueConstraint;
 
-    impl AccountConstraint<BorshAccount<Counter>> for MinValueConstraint {
-        type Value = u64;
-
-        fn check(_: &BorshAccount<Counter>, _: &u64) -> anchor_lang::Result<()> {
+    impl AccountConstraint<BorshAccount<Counter>, u64> for MinValueConstraint {
+        fn check(_: &BorshAccount<Counter>, _: u64) -> anchor_lang::Result<()> {
             Ok(())
         }
     }

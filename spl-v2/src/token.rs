@@ -11,7 +11,8 @@ pub use {
 use {
     anchor_lang::{
         accounts::{Account, Program, SlabInit, SlabSchema},
-        require, require_eq, AccountConstraint, CpiContext, Id, ToCpiHandle, ToCpiHandleMut,
+        require, require_eq, AccountConstraint, CpiContext, ErrorCode, GetOptionalAddress, Id,
+        ToCpiHandle, ToCpiHandleMut,
     },
     bytemuck::{Pod, Zeroable},
     pinocchio::account::AccountView,
@@ -262,10 +263,12 @@ pub struct MintConstraint;
 pub struct AuthorityConstraint;
 pub struct TokenProgramConstraint;
 
-impl AccountConstraint<Account<TokenAccount>> for MintConstraint {
-    type Value = Address;
+impl<T: GetOptionalAddress> AccountConstraint<Account<TokenAccount>, T> for MintConstraint {
     #[inline(always)]
-    fn check(account: &Account<TokenAccount>, expected: &Address) -> Result<(), ProgramError> {
+    fn check(account: &Account<TokenAccount>, expected: T) -> Result<(), ProgramError> {
+        let expected = expected
+            .get_optional_address()
+            .ok_or(ErrorCode::ConstraintAccountIsNone)?;
         require!(
             anchor_lang::address_eq(account.mint(), expected),
             ProgramError::InvalidAccountData
@@ -274,10 +277,12 @@ impl AccountConstraint<Account<TokenAccount>> for MintConstraint {
     }
 }
 
-impl AccountConstraint<Account<TokenAccount>> for AuthorityConstraint {
-    type Value = Address;
+impl<T: GetOptionalAddress> AccountConstraint<Account<TokenAccount>, T> for AuthorityConstraint {
     #[inline(always)]
-    fn check(account: &Account<TokenAccount>, expected: &Address) -> Result<(), ProgramError> {
+    fn check(account: &Account<TokenAccount>, expected: T) -> Result<(), ProgramError> {
+        let expected = expected
+            .get_optional_address()
+            .ok_or(ErrorCode::ConstraintAccountIsNone)?;
         require!(
             anchor_lang::address_eq(account.owner(), expected),
             ProgramError::InvalidAccountData
@@ -287,10 +292,12 @@ impl AccountConstraint<Account<TokenAccount>> for AuthorityConstraint {
 }
 
 /// `token::token_program = token_program` — check account is owned by given program.
-impl AccountConstraint<Account<TokenAccount>> for TokenProgramConstraint {
-    type Value = Address;
+impl<T: GetOptionalAddress> AccountConstraint<Account<TokenAccount>, T> for TokenProgramConstraint {
     #[inline(always)]
-    fn check(account: &Account<TokenAccount>, expected: &Address) -> Result<(), ProgramError> {
+    fn check(account: &Account<TokenAccount>, expected: T) -> Result<(), ProgramError> {
+        let expected = expected
+            .get_optional_address()
+            .ok_or(ErrorCode::ConstraintAccountIsNone)?;
         require!(
             AsRef::<AccountView>::as_ref(account).owned_by(expected),
             ProgramError::IllegalOwner
