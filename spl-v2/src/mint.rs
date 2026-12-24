@@ -116,12 +116,12 @@ impl SlabInit for Mint {
             payer_signer_seeds,
         )?;
 
-        pinocchio_token::instructions::InitializeMint2 {
-            mint: &account,
+        pinocchio_token::instructions::InitializeMint2::new(
+            &account,
             decimals,
-            mint_authority: authority.address(),
-            freeze_authority: params.freeze_authority.as_ref().map(|v| v.address()),
-        }
+            authority.address(),
+            params.freeze_authority.as_ref().map(|v| v.address()),
+        )
         .invoke()
     }
 }

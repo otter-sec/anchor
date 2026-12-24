@@ -30,7 +30,7 @@ anchor-lang = { path = "../../../../lang-v2", default-features = false, features
 anchor-asm-v2-runtime = { path = "../../../../asm-v2/runtime" }
 borsh = { version = "1", optional = true }
 bytemuck = { version = "1", features = ["derive"] }
-pinocchio = { version = "0.11", default-features = false, features = ["copy"] }
+pinocchio = { version = "0.12", default-features = false, features = ["copy"] }
 
 [build-dependencies]
 anchor-asm-v2 = { path = "../../../../asm-v2" }

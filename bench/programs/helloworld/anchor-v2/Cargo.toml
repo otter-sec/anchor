@@ -26,8 +26,8 @@ profile = ["anchor-v2-testing/profile"]
 anchor-lang = { path = "../../../../lang-v2", default-features = false, features = ["alloc"] }
 borsh = { version = "1", optional = true }
 bytemuck = { version = "1", features = ["derive"] }
-pinocchio = { version = "0.11", default-features = false, features = ["copy"] }
-pinocchio-system = "0.6"
+pinocchio = { version = "0.12", default-features = false, features = ["copy"] }
+pinocchio-system = "0.7"
 
 [dev-dependencies]
 anchor-v2-testing = { path = "../../../../v2-testing" }

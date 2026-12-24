@@ -38,8 +38,8 @@ pub fn process_instruction(
 
     let bump_slice = [bump];
     create_account_signed(
-        payer,
-        counter,
+        *payer,
+        *counter,
         COUNTER_SPACE,
         program_id,
         &[b"counter", &bump_slice],

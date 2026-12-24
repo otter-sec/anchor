@@ -56,7 +56,7 @@ spl-ata-test = { path = "programs/spl-ata", features = ["cpi"] }
 token-interface-test = { path = "programs/token-interface", features = ["cpi"] }
 accounts-test = { path = "programs/accounts", features = ["idl-build"] }
 derives-test = { path = "programs/derives" }
-pinocchio = { version = "0.11", default-features = false }
+pinocchio = { version = "0.12", default-features = false }
 solana-account.workspace = true
 solana-keypair.workspace = true
 solana-message.workspace = true

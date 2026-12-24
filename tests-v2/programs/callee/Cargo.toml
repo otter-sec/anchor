@@ -17,8 +17,8 @@ no-log-ix-name = []
 [dependencies]
 anchor-lang = { path = "../../../lang-v2", default-features = false, features = ["alloc"] }
 bytemuck = { version = "1", features = ["derive"] }
-pinocchio = { version = "0.11", default-features = false, features = ["copy"] }
-pinocchio-system = "0.6"
+pinocchio = { version = "0.12", default-features = false, features = ["copy"] }
+pinocchio-system = "0.7"
 solana-program-error.workspace = true
 
 [lints.rust.unexpected_cfgs]

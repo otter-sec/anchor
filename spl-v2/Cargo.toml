@@ -19,8 +19,8 @@ metadata = ["dep:mpl-token-metadata"]
 [dependencies]
 anchor-lang = { workspace = true }
 pinocchio = { workspace = true }
-pinocchio-token = "0.6"
-pinocchio-token-2022 = "0.3"
+pinocchio-token = "0.8"
+pinocchio-token-2022 = "0.5"
 bytemuck = { version = "1", features = ["derive"] }
 borsh = "1.6.1"
 solana-address = { workspace = true, features = ["bytemuck"] }
