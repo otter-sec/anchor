@@ -53,7 +53,12 @@ pub fn gen_lazy(strct: &syn::ItemStruct) -> syn::Result<TokenStream> {
                 let field_ident = to_field_ident(field, i - 1);
                 let offset_of_ident = to_private_ident(format!("offset_of_{field_ident}"));
                 let size_of_ident = to_private_ident(format!("size_of_{field_ident}"));
-                quote! { self.#offset_of_ident() + self.#size_of_ident() }
+                quote! {
+                    // Pass the offset on, as looking it up again in `size_of` would double the
+                    // work for each previous unsized field.
+                    let offset = self.#offset_of_ident();
+                    offset + self.#size_of_ident(offset)
+                }
             };
 
             let ty = &field.ty;
@@ -63,7 +68,7 @@ pub fn gen_lazy(strct: &syn::ItemStruct) -> syn::Result<TokenStream> {
                 if #ty_as_lazy::SIZED {
                     #ty_as_lazy::size_of(&[])
                 } else {
-                    #ty_as_lazy::size_of(&self.__info.data.borrow()[self.#offset_of_ident()..])
+                    #ty_as_lazy::size_of(&self.__info.data.borrow()[offset..])
                 }
             };
 
@@ -89,7 +94,7 @@ pub fn gen_lazy(strct: &syn::ItemStruct) -> syn::Result<TokenStream> {
                 fn #offset_of_ident(&self) -> usize;
 
                  #[doc(hidden)]
-                fn #size_of_ident(&self) -> usize;
+                fn #size_of_ident(&self, offset: usize) -> usize;
             };
 
             let impls = quote! {
@@ -122,7 +127,7 @@ pub fn gen_lazy(strct: &syn::ItemStruct) -> syn::Result<TokenStream> {
 
                     // Deserialize and write
                     let offset = self.#offset_of_ident();
-                    let size = self.#size_of_ident();
+                    let size = self.#size_of_ident(offset);
                     let data = self.__info.data.borrow();
                     let val = anchor_lang::AnchorDeserialize::try_from_slice(
                         &data[offset..offset + size]
@@ -147,7 +152,7 @@ pub fn gen_lazy(strct: &syn::ItemStruct) -> syn::Result<TokenStream> {
                 }
 
                 #[inline(always)]
-                fn #size_of_ident(&self) -> usize {
+                fn #size_of_ident(&self, offset: usize) -> usize {
                     #size
                 }
             };
