@@ -57,21 +57,27 @@ if [[ "$is_prerelease" -eq 0 ]]; then
     latest_stable_version_regex=$(printf '%s\n' "$latest_stable_version" | sed 's/[.[\*^$()+?{}|\\]/\\&/g')
     echo "Latest stable version for documentation was $latest_stable_version..."
 
-    # Separately handle docs because blindly replacing the old version with the new
-    # might break certain examples/links
+    # Update quoted version pins without touching historical release notes.
     pushd docs/content/docs
-    git grep -l "$latest_stable_version" -- "./*.md*" | \
-        xargs sed "${sedi[@]}" \
+    git ls-files -z -- './*.md*' ':(exclude)updates/**' | \
+        xargs -0 sed "${sedi[@]}" \
         -e "s/\"$latest_stable_version_regex\"/\"$version\"/g"
-    allow_globs="installation.mdx quickstart/local.mdx references/verifiable-builds.mdx"
-    git grep -l "$latest_stable_version" -- $allow_globs |
-        xargs sed "${sedi[@]}" \
-        -e "s/$latest_stable_version_regex/$version/g"
+
+    # The CLI and Docker examples can lag the latest stable tag.
+    stable_version_pattern='[0-9]+\.[0-9]+\.[0-9]+'
+    sed -E "${sedi[@]}" \
+        -e "s/(anchor-cli |^avm (install|use) )$stable_version_pattern$/\1$version/" \
+        -e "s/(--tag v)$stable_version_pattern( anchor-cli$)/\1$version\2/" \
+        -e "/^- If you installed the version /s/(version \`|avm use )$stable_version_pattern/\1$version/g" \
+        installation.mdx quickstart/local.mdx
+    sed -E "${sedi[@]}" \
+        -e "s/(for Anchor \`v)$stable_version_pattern(\` one can run$)/\1$version\2/" \
+        -e "s/(solanafoundation\/anchor:v)$stable_version_pattern$/\1$version/" \
+        references/verifiable-builds.mdx
+
     # Replace `solana_version` with the current version
     solana_version=$(solana --version | awk '{print $2;}')
     sed "${sedi[@]}" "s/solana_version.*\"/solana_version = \"$solana_version\"/g" references/anchor-toml.mdx
-    # Keep release notes and changelog the same
-    git restore updates
     popd
 
     # If the release notes are missing from the website, we should at the minimum create a placeholder linking to the github release notes
