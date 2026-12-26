@@ -1,18 +1,39 @@
 import * as anchor from "@anchor-lang/core";
-import * as token from "@anchor-lang/spl-token";
+import {
+  getCreateAccountInstruction,
+  SYSTEM_PROGRAM_ADDRESS,
+} from "@solana-program/system";
+import {
+  getInitializeAccount3Instruction,
+  getInitializeMint2Instruction,
+  getMintSize,
+  getTokenSize,
+  TOKEN_PROGRAM_ADDRESS,
+} from "@solana-program/token";
+import {
+  Address,
+  airdropFactory,
+  appendTransactionMessageInstructions,
+  createSolanaRpc,
+  createTransactionMessage,
+  generateKeyPairSigner,
+  lamports,
+  TransactionSigner,
+} from "@solana/kit";
 
 import { Bench } from "../target/types/bench";
 import { BenchData, ComputeUnits } from "../scripts/utils";
 
 describe("Compute units", () => {
   // Configure the client to use the local cluster
-  anchor.setProvider(anchor.AnchorProvider.env());
+  const provider = anchor.AnchorProvider.env();
+  anchor.setProvider(provider);
 
   const program = anchor.workspace.Bench as anchor.Program<Bench>;
-  const owner = program.provider.publicKey!;
+  const owner = provider.wallet.address;
 
-  let mintPk: anchor.web3.PublicKey;
-  let tokenPk: anchor.web3.PublicKey;
+  let mintAddress: Address;
+  let tokenAddress: Address;
 
   const computeUnits: ComputeUnits = {};
 
@@ -20,13 +41,11 @@ describe("Compute units", () => {
     ixName: string,
     options?: Partial<{
       accountCounts: number[];
-      generateKeypair: (accountName: string) => anchor.web3.Keypair;
-      generatePublicKey: (accountName: string) => anchor.web3.PublicKey;
+      getAddress: (accountName: string) => Address;
     }>
   ) => {
     options ??= {};
     options.accountCounts ??= [1, 2, 4, 8];
-    options.generateKeypair ??= () => anchor.web3.Keypair.generate();
 
     for (const accountCount of options.accountCounts) {
       // Check whether the init version of the instruction exists
@@ -41,14 +60,14 @@ describe("Compute units", () => {
         ixNames.unshift(ixNameInit);
       }
 
-      const accounts: { [key: string]: anchor.web3.PublicKey } = {};
-      const signers = [];
+      const accounts: Record<string, Address> = {};
+      const signers: TransactionSigner[] = [];
 
       for (const ixName of ixNames) {
         const method =
           `${ixName}${accountCount}` as keyof typeof program.methods;
 
-        // Remove signers  when it's not init instruction
+        // Remove signers when it's not an init instruction.
         if (ixName !== ixNameInit) {
           signers.splice(0);
         }
@@ -72,78 +91,102 @@ describe("Compute units", () => {
               continue;
             }
 
-            if (options.generatePublicKey) {
-              accounts[account.name] = options.generatePublicKey(account.name);
+            if (options.getAddress) {
+              accounts[account.name] = options.getAddress(account.name);
               continue;
             }
 
-            const keypair = options.generateKeypair(account.name);
-            accounts[account.name] = keypair.publicKey;
+            const signer = await generateKeyPairSigner();
+            accounts[account.name] = signer.address;
 
-            if (account.signer) {
-              signers.push(keypair);
+            if ("signer" in account && account.signer) {
+              signers.push(signer);
             }
           }
         }
 
         // Send tx
         console.log({ method });
-        const txHash = await program.methods[method]()
-          .accounts(accounts)
+        const signature = await program.methods[method]()
+          .accountsPartial(accounts)
           .signers(signers)
-          .rpc();
+          .transactionVersion("legacy")
+          .rpc({ estimateResourceLimits: false });
 
-        // Confirm tx
-        await program.provider.connection.confirmTransaction(
-          txHash,
-          "confirmed"
-        );
-
-        // Get tx
-        const tx = await program.provider.connection.getTransaction(txHash, {
-          commitment: "confirmed",
-        });
-
-        computeUnits[method] = tx!.meta!.computeUnitsConsumed!;
+        const tx = await provider.rpc
+          .getTransaction(signature, {
+            commitment: "confirmed",
+            encoding: "json",
+            maxSupportedTransactionVersion: 0,
+          })
+          .send();
+        const consumed = tx?.meta?.computeUnitsConsumed;
+        if (consumed === undefined) {
+          throw new Error(`Missing compute units for ${method} (${signature})`);
+        }
+        computeUnits[method] = Number(consumed);
       }
     }
   };
 
   before(async () => {
-    // Create necessary accounts
-    const tokenProgram = token.splTokenProgram({
-      provider: anchor.AnchorProvider.local(),
-    });
+    const { value: payerBalance } = await provider.rpc.getBalance(owner).send();
+    if (payerBalance === BigInt(0)) {
+      const airdrop = airdropFactory({
+        rpc: createSolanaRpc(process.env.ANCHOR_PROVIDER_URL!),
+        rpcSubscriptions: provider.rpcSubscriptions,
+      });
+      await airdrop({
+        recipientAddress: owner,
+        lamports: lamports(BigInt(1_000_000_000)),
+        commitment: "confirmed",
+      });
+    }
 
-    const tx = new anchor.web3.Transaction();
+    const [mint, token] = await Promise.all([
+      generateKeyPairSigner(),
+      generateKeyPairSigner(),
+    ]);
+    mintAddress = mint.address;
+    tokenAddress = token.address;
+    const mintSize = BigInt(getMintSize());
+    const tokenSize = BigInt(getTokenSize());
+    const [mintRent, tokenRent] = await Promise.all([
+      provider.rpc.getMinimumBalanceForRentExemption(mintSize).send(),
+      provider.rpc.getMinimumBalanceForRentExemption(tokenSize).send(),
+    ]);
 
-    // Create mint account
-    const mintKp = new anchor.web3.Keypair();
-    mintPk = mintKp.publicKey;
-    const createMintIx = await tokenProgram.account.mint.createInstruction(
-      mintKp
+    const message = appendTransactionMessageInstructions(
+      [
+        getCreateAccountInstruction({
+          payer: provider.wallet,
+          newAccount: mint,
+          lamports: mintRent,
+          space: mintSize,
+          programAddress: TOKEN_PROGRAM_ADDRESS,
+        }),
+        getInitializeMint2Instruction({
+          mint: mintAddress,
+          decimals: 0,
+          mintAuthority: owner,
+        }),
+        getCreateAccountInstruction({
+          payer: provider.wallet,
+          newAccount: token,
+          lamports: tokenRent,
+          space: tokenSize,
+          programAddress: TOKEN_PROGRAM_ADDRESS,
+        }),
+        getInitializeAccount3Instruction({
+          account: tokenAddress,
+          mint: mintAddress,
+          owner,
+        }),
+      ],
+      createTransactionMessage({ version: "legacy" })
     );
-    const initMintIx = await tokenProgram.methods
-      .initializeMint2(0, owner, null)
-      .accounts({ mint: mintPk })
-      .instruction();
-    tx.add(createMintIx, initMintIx);
-
-    // Create token account
-    const tokenKp = new anchor.web3.Keypair();
-    tokenPk = tokenKp.publicKey;
-    const createTokenIx = await tokenProgram.account.account.createInstruction(
-      tokenKp
-    );
-    const initTokenIx = await tokenProgram.methods
-      .initializeAccount3(owner)
-      .accounts({ account: tokenPk, mint: mintPk })
-      .instruction();
-    tx.add(createTokenIx, initTokenIx);
-
-    await tokenProgram.provider.sendAndConfirm!(tx, [mintKp, tokenKp], {
-      maxRetries: 3,
-      skipPreflight: true,
+    await provider.sendAndConfirm(message, [], {
+      estimateResourceLimits: false,
     });
   });
 
@@ -177,38 +220,38 @@ describe("Compute units", () => {
 
   it("Boxed Interface Account Mint", async () => {
     await measureComputeUnits("boxedInterfaceAccountMint", {
-      generatePublicKey: () => mintPk,
+      getAddress: () => mintAddress,
     });
   });
 
   it("Boxed Interface Account Token", async () => {
     await measureComputeUnits("boxedInterfaceAccountToken", {
-      generatePublicKey: () => tokenPk,
+      getAddress: () => tokenAddress,
     });
   });
 
   it("Interface Account Mint", async () => {
     await measureComputeUnits("interfaceAccountMint", {
-      generatePublicKey: () => mintPk,
+      getAddress: () => mintAddress,
     });
   });
 
   it("Interface Account Token", async () => {
     await measureComputeUnits("interfaceAccountToken", {
-      generatePublicKey: () => tokenPk,
+      getAddress: () => tokenAddress,
       accountCounts: [1, 2, 4],
     });
   });
 
   it("Interface", async () => {
     await measureComputeUnits("interface", {
-      generatePublicKey: () => token.SPL_TOKEN_PROGRAM_ID,
+      getAddress: () => TOKEN_PROGRAM_ADDRESS,
     });
   });
 
   it("Program", async () => {
     await measureComputeUnits("program", {
-      generatePublicKey: () => anchor.web3.SystemProgram.programId,
+      getAddress: () => SYSTEM_PROGRAM_ADDRESS,
     });
   });
 
@@ -224,7 +267,10 @@ describe("Compute units", () => {
     await measureComputeUnits("uncheckedAccount");
   });
 
-  after(async () => {
+  after(async function () {
+    if (this.test?.parent?.tests.some((test) => test.state !== "passed")) {
+      return;
+    }
     const bench = await BenchData.open();
     await bench.update({ computeUnits });
   });

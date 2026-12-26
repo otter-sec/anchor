@@ -6,8 +6,6 @@ import { BenchData, StackMemory, spawn } from "../scripts/utils";
 const IDL = require("../target/idl/bench.json");
 
 describe("Stack memory", () => {
-  const stackMemory: StackMemory = {};
-
   const STACK_CONTENT = [
     "",
     `let stack_limit: [u16; 2048] = [1; 2048];`,
@@ -37,32 +35,28 @@ describe("Stack memory", () => {
       cumulativeIndex += STACK_CONTENT.length;
     }
 
-    // Write the modified file
-    await fs.writeFile(libPath, modifiedLib);
-
-    // Expected error:
-    // Error: Function _ZN5bench9__private8__global13account_info117h88e5c10f03de9fddE
-    // Stack offset of 4424 exceeded max offset of 4096 by 328 bytes
-    const buildResult = spawn("anchor", [
-      "build",
-      "--skip-lint",
-      "--ignore-keys",
-    ]);
-    const output = buildResult.output.toString();
-    const matches = output.matchAll(
-      /global[\d]+([\w\d]+?)17.*by\s(\d+)\sbytes/g
-    );
-    for (const match of matches) {
-      const ixName = match[1];
-      const stackUsage = match[2];
-      stackMemory[ixName] = +stackUsage;
+    let output: string;
+    try {
+      await fs.writeFile(libPath, modifiedLib);
+      const build = spawn("anchor", ["build", "--skip-lint", "--ignore-keys"]);
+      if (build.error) throw build.error;
+      output = build.output.toString();
+    } finally {
+      await fs.writeFile(libPath, lib);
     }
 
-    // Restore to the original file
-    await fs.writeFile(libPath, lib);
-  });
-
-  after(async () => {
+    // Platform tools report the frame overflow with different symbol mangling
+    // and diagnostic wording depending on the compiler version.
+    const matches = output.matchAll(
+      /_+global\d+(\w+?)(?:17h[\da-f]+E)?\s+(?:Stack offset of \d+ exceeded max offset of \d+ by (\d+)|overflows the maximum allowed frame space by accessing an offset (\d+)) bytes/g
+    );
+    const stackMemory: StackMemory = {};
+    for (const [, ixName, legacyOverflow, overflow] of matches) {
+      stackMemory[ixName] = Number(legacyOverflow ?? overflow);
+    }
+    if (!Object.keys(stackMemory).length) {
+      throw new Error("No stack frame overflows found in the benchmark build");
+    }
     const bench = await BenchData.open();
     await bench.update({ stackMemory });
   });

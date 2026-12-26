@@ -11,7 +11,12 @@
     "url": "git+https://github.com/otter-sec/anchor.git"
   },
   "engines": {
-    "node": ">=17"
+    "node": ">=22.12"
+  },
+  "devDependencies": {
+    "@solana-program/system": "0.14.1",
+    "@solana-program/token": "0.16.1",
+    "@solana/kit": "8.5.0"
   },
   "scripts": {
     "test": "anchor test --skip-lint"
