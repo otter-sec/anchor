@@ -13,6 +13,7 @@ The minor version will be incremented upon a breaking change and the patch versi
 ### Features
 
 - `declare_program!` exposes nested account groups through `accounts::nested` and `cpi::accounts::nested`.
+- spl-v2: Add `token_2022_extensions::permissioned_burn` with `permissioned_burn_initialize`, `permissioned_burn` and `permissioned_burn_checked` CPI helpers.
 - Anchor v2 `Vec` converts from `std::vec::Vec` without copying and compares with slices, arrays, and `std::vec::Vec` ([#5438](https://github.com/otter-sec/anchor/pull/5438)).
 - Anchor v2 `Vec` adds `insert`, `try_insert`, `remove`, `retain`, and `retain_mut` ([#5438](https://github.com/otter-sec/anchor/pull/5438)).
 - Anchor v2 `Vec` starts growth at a minimum capacity like `std::vec::Vec`, avoiding dead copies on the SBF bump heap ([#5438](https://github.com/otter-sec/anchor/pull/5438)).
