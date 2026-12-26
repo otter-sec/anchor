@@ -337,4 +337,51 @@ describe("coder malformed lengths", () => {
       /remaining bytes/
     );
   });
+
+  test("Rejects unknown enum variants", () => {
+    const idl: Idl = {
+      address: "Test111111111111111111111111111111111111111",
+      metadata,
+      instructions: [
+        {
+          name: "initialize",
+          discriminator: [],
+          accounts: [],
+          args: [],
+        },
+      ],
+      types: [
+        {
+          name: "Choice",
+          type: {
+            kind: "enum",
+            variants: [{ name: "First" }, { name: "Second" }],
+          },
+        },
+      ],
+    };
+    const coder = new BorshCoder(idl);
+
+    expect(coder.types.decode("Choice", Buffer.from([1]))).toEqual({
+      Second: {},
+    });
+    expect(() => coder.types.decode("Choice", Buffer.from([2]))).toThrow(
+      /Invalid enum variant 2/
+    );
+    expect(() =>
+      borsh.rustEnum([borsh.struct([], "a")]).decode(Buffer.from([7]))
+    ).toThrow(/Invalid enum variant 7/);
+  });
+
+  test("Rejects strings that are not valid UTF-8", () => {
+    const layout = borsh.str("value");
+    const valid = Buffer.concat([u32Le(2), Buffer.from([0xc3, 0xa9])]);
+
+    expect(layout.decode(valid)).toBe("\u00e9");
+    for (const bytes of [[0xff], [0xc3], [0xed, 0xa0, 0x80]]) {
+      expect(() =>
+        layout.decode(Buffer.concat([u32Le(bytes.length), Buffer.from(bytes)]))
+      ).toThrow(/Invalid UTF-8/);
+    }
+  });
 });
