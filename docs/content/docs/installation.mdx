@@ -650,36 +650,33 @@ solana address
 
 ### Airdrop SOL
 
-Once you've set up your local wallet, request an airdrop of SOL to fund your
-wallet. You need SOL to pay for transaction fees and to deploy programs.
+Deploying to devnet requires SOL for transaction fees and rent. If you're only
+using a local validator, skip this step.
 
-Set your cluster to the devnet:
+Point the CLI at devnet and print your wallet address.
 
 ```shell
 solana config set -ud
+solana address
 ```
 
-Then request an airdrop of devnet SOL:
+Paste the address into the [Solana Web Faucet](https://faucet.solana.com),
+select devnet, and request SOL. For CI without a browser, see
+[Agent Faucets in the Solana Cookbook](https://solana.com/developers/cookbook/development/airdrops-and-faucets#4-agent-faucets).
 
-```shell
-solana airdrop 2
-```
+<Callout>
 
-To check your wallet's SOL balance, run the following command:
+The public devnet RPC endpoint returns HTTP 410 for `solana airdrop`. The CLI
+may report a rate limit, but waiting and retrying won't help.
+
+</Callout>
+
+Check that the SOL arrived.
 
 ```shell
 solana balance
 ```
 
-<Callout>
-
-The `solana airdrop` command is currently limited to 5 SOL per request on
-devnet. Errors are likely due to rate limits.
-
-Alternatively, you can get devnet SOL using the
-[Solana Web Faucet](https://faucet.solana.com).
-
-</Callout>
 </Step>
 <Step>
 
