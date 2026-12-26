@@ -1,4 +1,6 @@
 mod borsh_account;
+#[cfg(feature = "compat")]
+mod boxed;
 mod interface;
 mod program;
 mod serialized_account;

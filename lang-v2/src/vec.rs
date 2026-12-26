@@ -6,7 +6,9 @@ use {
     anchor_lang_error::{Error, ErrorCode},
     core::{
         alloc::Layout,
+        cmp::Ordering,
         fmt,
+        hash::{Hash, Hasher},
         mem::{size_of, ManuallyDrop, MaybeUninit},
         ops::{Deref, DerefMut, Range},
         ptr::{self, NonNull},
@@ -149,6 +151,17 @@ unsafe impl<T: Send> Send for Vec<T> {}
 unsafe impl<T: Sync> Sync for Vec<T> {}
 
 impl<T> Vec<T> {
+    // The smallest capacity growth allocates, as in `std::vec::Vec`: small
+    // elements skip the 1 -> 2 -> 4 steps, each of which leaves a dead copy on
+    // the SBF bump heap, while large elements still grow one at a time.
+    const MIN_NON_ZERO_CAP: usize = if size_of::<T>() == 1 {
+        8
+    } else if size_of::<T>() <= 1024 {
+        4
+    } else {
+        1
+    };
+
     pub const fn new() -> Self {
         Self {
             allocation: Allocation {
@@ -210,7 +223,7 @@ impl<T> Vec<T> {
 
         let max_capacity = (isize::MAX as usize) / size_of::<T>();
         let doubled = self.capacity().saturating_mul(2).min(max_capacity);
-        self.grow(required.max(doubled))
+        self.grow(required.max(doubled).max(Self::MIN_NON_ZERO_CAP))
     }
 
     fn grow(&mut self, capacity: usize) -> Result<(), TryReserveError> {
@@ -248,6 +261,88 @@ impl<T> Vec<T> {
         unsafe { self.allocation.ptr.as_ptr().add(self.len).write(value) };
         self.len += 1;
         Ok(())
+    }
+
+    /// Inserts `value` at `index`, shifting later elements right.
+    ///
+    /// # Panics
+    /// Panics if `index > len` or the allocation fails.
+    pub fn insert(&mut self, index: usize, value: T) {
+        assert!(
+            self.try_insert(index, value).is_ok(),
+            "vector allocation failed"
+        );
+    }
+
+    /// Inserts `value` at `index`, shifting later elements right, or returns
+    /// it if the allocation fails.
+    ///
+    /// # Panics
+    /// Panics if `index > len`.
+    pub fn try_insert(&mut self, index: usize, value: T) -> Result<(), T> {
+        let len = self.len;
+        assert!(
+            index <= len,
+            "insertion index (is {index}) should be <= len (is {len})"
+        );
+        if self.try_reserve(1).is_err() {
+            return Err(value);
+        }
+        // SAFETY: capacity exceeds len, so shifting the len - index elements
+        // after index by one slot stays in bounds, and the vacated slot at
+        // index is then written. No code that can panic runs in between.
+        unsafe {
+            let slot = self.allocation.ptr.as_ptr().add(index);
+            ptr::copy(slot, slot.add(1), len - index);
+            slot.write(value);
+        }
+        self.len = len + 1;
+        Ok(())
+    }
+
+    /// Removes and returns the element at `index`, shifting later elements
+    /// left.
+    ///
+    /// # Panics
+    /// Panics if `index >= len`.
+    pub fn remove(&mut self, index: usize) -> T {
+        let len = self.len;
+        assert!(
+            index < len,
+            "removal index (is {index}) should be < len (is {len})"
+        );
+        // SAFETY: the element at index is initialized and read out once, then
+        // the len - index - 1 elements after it shift over its slot before len
+        // shrinks. No code that can panic runs in between.
+        let value = unsafe {
+            let slot = self.allocation.ptr.as_ptr().add(index);
+            let value = slot.read();
+            ptr::copy(slot.add(1), slot, len - index - 1);
+            value
+        };
+        self.len = len - 1;
+        value
+    }
+
+    /// Keeps only the elements for which `keep` returns `true`, preserving
+    /// their order, and drops the others.
+    ///
+    /// If `keep` panics, the vector still holds every element, possibly
+    /// reordered.
+    pub fn retain<F: FnMut(&T) -> bool>(&mut self, mut keep: F) {
+        self.retain_mut(|value| keep(value));
+    }
+
+    /// Like [`Self::retain`], but `keep` may mutate the elements.
+    pub fn retain_mut<F: FnMut(&mut T) -> bool>(&mut self, mut keep: F) {
+        let mut kept = 0;
+        for index in 0..self.len {
+            if keep(&mut self[index]) {
+                self.swap(kept, index);
+                kept += 1;
+            }
+        }
+        self.truncate(kept);
     }
 
     pub fn pop(&mut self) -> Option<T> {
@@ -381,6 +476,55 @@ impl<T: PartialEq> PartialEq for Vec<T> {
 
 impl<T: Eq> Eq for Vec<T> {}
 
+// Comparisons with slices, arrays, and standard vectors, matching the
+// `PartialEq` impls of `std::vec::Vec`.
+macro_rules! impl_slice_eq {
+    ([$($vars:tt)*] $lhs:ty, $rhs:ty) => {
+        impl<T, U, $($vars)*> PartialEq<$rhs> for $lhs
+        where
+            T: PartialEq<U>,
+        {
+            fn eq(&self, other: &$rhs) -> bool {
+                self[..] == other[..]
+            }
+        }
+    };
+}
+
+impl_slice_eq! { [] Vec<T>, [U] }
+impl_slice_eq! { [] Vec<T>, &[U] }
+impl_slice_eq! { [] Vec<T>, &mut [U] }
+impl_slice_eq! { [const N: usize] Vec<T>, [U; N] }
+impl_slice_eq! { [const N: usize] Vec<T>, &[U; N] }
+impl_slice_eq! { [] [T], Vec<U> }
+impl_slice_eq! { [] &[T], Vec<U> }
+impl_slice_eq! { [] &mut [T], Vec<U> }
+#[cfg(not(any(target_os = "solana", target_arch = "bpf")))]
+impl_slice_eq! { [] Vec<T>, std::vec::Vec<U> }
+#[cfg(not(any(target_os = "solana", target_arch = "bpf")))]
+impl_slice_eq! { [] std::vec::Vec<T>, Vec<U> }
+
+// Ordering and hashing delegate to the slice, as `std::vec::Vec` does, so a
+// `Vec` can key a `BTreeMap` / `BTreeSet` or `HashMap` / `HashSet` and hashes
+// like the equivalent slice.
+impl<T: PartialOrd> PartialOrd for Vec<T> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        self.as_slice().partial_cmp(other.as_slice())
+    }
+}
+
+impl<T: Ord> Ord for Vec<T> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.as_slice().cmp(other.as_slice())
+    }
+}
+
+impl<T: Hash> Hash for Vec<T> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.as_slice().hash(state);
+    }
+}
+
 impl<T> Deref for Vec<T> {
     type Target = [T];
 
@@ -468,6 +612,21 @@ impl From<&str> for Vec<u8> {
 impl<T> From<Vec<T>> for std::vec::Vec<T> {
     fn from(value: Vec<T>) -> Self {
         value.into_vec()
+    }
+}
+
+/// Converts from a standard vector without allocating or moving elements.
+#[cfg(not(any(target_os = "solana", target_arch = "bpf")))]
+impl<T> From<std::vec::Vec<T>> for Vec<T> {
+    fn from(value: std::vec::Vec<T>) -> Self {
+        let mut value = ManuallyDrop::new(value);
+        Self {
+            allocation: Allocation {
+                ptr: unsafe { NonNull::new_unchecked(value.as_mut_ptr()) },
+                cap: value.capacity(),
+            },
+            len: value.len(),
+        }
     }
 }
 

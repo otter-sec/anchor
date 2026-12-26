@@ -32,7 +32,7 @@ fn declared_events_module_reexports_event_types_and_traits() {
 fn declared_borsh_event_serializes_and_parses() {
     let event = evented::events::BorshEvent {
         amount: 42,
-        label: "declared-event".to_string(),
+        label: "declared-event".into(),
         flag: Some(true),
     };
     let data = event.data();

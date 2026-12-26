@@ -184,6 +184,27 @@ v2 emits a compile error when the two IDs disagree.
 
 Imported `bytemuck` types use the same host-side no-padding assert as `#[account]` / `#[event]`. A `u64` then `u128` layout is packed on SBF but padded on x86, so the client crate fails to compile. `declare_program!` cannot swap those fields for `PodU128`. Generic `repr(C)` types are rejected because `T: Pod` does not rule out padding between fields; packed and transparent stay. Use `bytemuckunsafe` in the IDL or a hand-written type. `PodVec` is emitted as `bytemuckunsafe` for that reason.
 
+## Custom entrypoints
+
+The `no-entrypoint` feature stops `#[program]` from emitting the program
+entrypoint, global allocator, and panic handler. The dispatcher is exported as
+`__anchor_dispatch` instead, so a hand-written entrypoint can call it.
+
+A custom entrypoint must install the allocator itself with
+`anchor_lang::default_allocator!()`. `anchor_lang::Vec`, which Anchor uses for
+CPI account lists, instruction data, events, and return data, allocates through
+`__anchor_heap_*` symbols that only Anchor's macro defines:
+
+```rust
+#[cfg(target_os = "solana")]
+anchor_lang::default_allocator!();
+#[cfg(target_os = "solana")]
+anchor_lang::pinocchio::default_panic_handler!();
+```
+
+See the [prop-amm benchmark](../bench/programs/prop-amm/anchor-v2/src/lib.rs)
+for a program with a hand-written assembly entrypoint.
+
 ## Extensibility
 
 An important implication of our trait-based framework is: **you can write your own Anchor extensions.**

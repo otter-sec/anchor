@@ -323,6 +323,11 @@ transaction message by simulating it with Kit's
   compute units and a margin decaying from 10% to 2% at 500,000 compute units,
   capped at 1,400,000. Pass `getComputeUnitLimitFromEstimate` to the provider
   options to change it.
+- The loaded accounts data size limit of version 1 messages gets 512 KiB of
+  headroom on top of the estimate, capped at 64 MiB, so that a wallet adding an
+  instruction of a large program when signing, such as a transaction guard,
+  does not exceed it. Pass `getLoadedAccountsDataSizeLimitFromEstimate` to the
+  provider options to change it.
 - Limits set explicitly on the message are kept as is, except for compute unit
   limits of 0 or 1,400,000, which Kit treats as placeholders and replaces with
   the estimate.
@@ -353,8 +358,26 @@ await program.methods.initialize(data).rpc({ estimateResourceLimits: false });
 Nothing is estimated either with `skipPreflight`, so failing transactions still
 land. In both cases, legacy and version 0 messages are sent as is, and the
 runtime applies its defaults. Version 1 messages are budgeted zero for any limit
-left unset, so `AnchorProvider` sets 200,000 compute units and 64 MiB of loaded
-account data on them, as does `provider.simulate`.
+left unset, so `AnchorProvider` gives them the runtime's version 0 defaults, as
+does `provider.simulate`: 200,000 compute units per instruction, up to
+1,400,000, and 64 MiB of loaded account data.
+
+`provider.sendAll` simulates every message before sending any. When a message
+other than the first fails to simulate, e.g. because it uses an account an
+earlier message of the batch creates, it gets these defaults instead and its own
+preflight reports any failure when it is sent.
+
+Messages sent without `AnchorProvider`, e.g. built with `.transactionMessage()`
+and sent with a wallet adapter, need their limits set too when they are version
+1. `withDefaultResourceLimits` sets the defaults above:
+
+```ts
+import { withDefaultResourceLimits } from "@anchor-lang/core";
+
+const message = withDefaultResourceLimits(
+  await program.methods.initialize(data).transactionMessage(),
+);
+```
 
 ### Transaction Versions
 
@@ -368,6 +391,18 @@ const provider = new AnchorProvider(client, wallet, { transactionVersion: 0 });
 
 await program.methods.initialize(data).transactionVersion(0).rpc();
 ```
+
+Programs whose provider does not declare a `transactionVersion`, such as a
+custom `Provider` implementation, build version 0 messages, as only a provider
+setting their resource limits can send version 1 ones.
+
+Version 1 messages ignore compute budget instructions: a priority fee, heap
+size or limit requested through them has no effect. Instructions using the
+compute budget program, e.g. passed to `.preInstructions()`, are therefore built
+into a version 0 message unless version 1 is requested for the call, which
+throws. `AnchorProvider` logs a warning when sending a version 1 message
+carrying any. For version 1, set them in the message config instead with Kit's
+`setTransactionMessageConfig`.
 
 Wallet adapters reject unsupported versions with a `WalletSignTransactionError`
 before the wallet is asked to sign. Version 1 also needs a cluster with

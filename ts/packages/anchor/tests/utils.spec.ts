@@ -4,7 +4,7 @@ import {
   getU32Codec,
   getU64Codec,
 } from "@solana/kit";
-import { utils } from "../src";
+import { COMPUTE_BUDGET_PROGRAM_ADDRESS, Provider, utils } from "../src";
 import {
   getAnchorAddressCodec,
   getAnchorOptionCodec,
@@ -133,5 +133,38 @@ describe("utils.registry", () => {
     await expect(
       utils.registry.fetchData(provider.rpc, randomAddress())
     ).rejects.toThrow("program account not found");
+  });
+});
+
+describe("utils.rpc.invoke", () => {
+  async function invokedVersion(
+    transactionVersion: Provider["transactionVersion"],
+    programId = randomAddress()
+  ) {
+    const sendAndConfirm = jest.fn().mockResolvedValue("signature");
+    const provider = {
+      transactionVersion,
+      sendAndConfirm,
+    } as unknown as Provider;
+    await utils.rpc.invoke(programId, [], new Uint8Array([1]), provider);
+    const [message] = sendAndConfirm.mock.calls[0];
+    expect(message.instructions).toEqual([
+      { programAddress: programId, accounts: [], data: new Uint8Array([1]) },
+    ]);
+    return message.version;
+  }
+
+  it("builds version 0 when the provider does not declare a version", async () => {
+    expect(await invokedVersion(undefined)).toBe(0);
+  });
+
+  it("uses the version the provider declares", async () => {
+    expect(await invokedVersion(1)).toBe(1);
+    expect(await invokedVersion(0)).toBe(0);
+    expect(await invokedVersion("legacy")).toBe("legacy");
+  });
+
+  it("builds version 0 for compute budget instructions", async () => {
+    expect(await invokedVersion(1, COMPUTE_BUDGET_PROGRAM_ADDRESS)).toBe(0);
   });
 });
