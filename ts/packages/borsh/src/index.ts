@@ -628,10 +628,21 @@ export function encodeLayout<T>(layout: Layout<T>, src: T): Buffer {
   }
 }
 
+// Borsh strings must be valid UTF-8, as in the Rust implementation.
+const UTF8_DECODER = new TextDecoder("utf-8", { fatal: true });
+
 export function str(property?: string): Layout<string> {
   return new WrappedLayout(
     vecU8(),
-    (data) => data.toString("utf-8"),
+    (data) => {
+      try {
+        return UTF8_DECODER.decode(data);
+      } catch {
+        throw new Error(
+          "Invalid UTF-8" + (property ? ` for "${property}"` : "")
+        );
+      }
+    },
     (s) => Buffer.from(s, "utf-8"),
     property
   );
@@ -650,6 +661,19 @@ export function rustEnum<T>(
   variants.forEach((variant, index) =>
     unionLayout.addVariant(index, variant, variant.property)
   );
+  // Without this check `buffer-layout` fails on an unknown variant with a
+  // `TypeError` instead of an error that names the variant.
+  const decode = unionLayout.decode.bind(unionLayout);
+  unionLayout.decode = (b: Buffer, offset = 0) => {
+    const variant = unionLayout.discriminator.decode(b, offset);
+    if (!(variant in unionLayout.registry)) {
+      throw new Error(
+        `Invalid enum variant ${variant}` +
+          (property ? ` for "${property}"` : "")
+      );
+    }
+    return decode(b, offset);
+  };
   return unionLayout;
 }
 
