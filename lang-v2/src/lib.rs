@@ -23,6 +23,7 @@ pub mod pod;
 pub mod prelude;
 mod program;
 pub mod programs;
+mod string;
 pub mod system_program;
 #[cfg(feature = "testing")]
 pub mod testing;
@@ -99,6 +100,7 @@ macro_rules! debug {
 }
 // Re-export wincode for instruction data serialization
 pub use {
+    string::String,
     vec::{TryReserveError, TryReserveErrorKind, Vec},
     wincode,
 };
@@ -307,7 +309,7 @@ impl<T: Space, const N: usize> Space for [T; N] {
 #[doc(hidden)]
 pub mod __private {
     // Generated program entrypoints reference this from the program crate.
-    pub use crate::cursor::AccountCursor;
+    pub use crate::{cursor::AccountCursor, program::get_return_data};
     use {crate::CpiHandle, pinocchio::account::AccountView};
 
     /// Used by `#[derive(InitSpace)]` on enums to pick the largest variant size.

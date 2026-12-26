@@ -8,6 +8,7 @@ import {
   createTransactionMessage,
   FetchAccountsConfig,
   GetMultipleAccountsApi,
+  Instruction,
   MaybeEncodedAccount,
   parseBase64RpcAccount,
   ReadonlyUint8Array,
@@ -17,14 +18,16 @@ import {
 } from "@solana/kit";
 import { chunks } from "../utils/common.js";
 import { AddressInput, toAddress } from "../program/common.js";
-import Provider, {
-  DEFAULT_TRANSACTION_VERSION,
-  getProvider,
-} from "../provider.js";
+import { resolveTransactionVersion } from "../program/namespace/transaction.js";
+import Provider, { getProvider } from "../provider.js";
 
 /**
  * Sends a transaction to a program with the given accounts and instruction
  * data.
+ *
+ * The message has the provider's `transactionVersion`, or version 0 when the
+ * provider does not declare one or the program is the compute budget program,
+ * whose instructions version 1 messages ignore.
  */
 export async function invoke(
   programId: AddressInput,
@@ -36,14 +39,19 @@ export async function invoke(
     provider = getProvider();
   }
 
+  const instruction: Instruction = {
+    programAddress: toAddress(programId),
+    accounts: accounts ?? [],
+    ...(data ? { data } : {}),
+  };
   const message = appendTransactionMessageInstruction(
-    {
-      programAddress: toAddress(programId),
-      accounts: accounts ?? [],
-      ...(data ? { data } : {}),
-    },
+    instruction,
     createTransactionMessage({
-      version: provider.transactionVersion ?? DEFAULT_TRANSACTION_VERSION,
+      version: resolveTransactionVersion(
+        undefined,
+        provider.transactionVersion,
+        [instruction]
+      ),
     })
   );
 

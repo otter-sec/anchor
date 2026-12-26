@@ -27,7 +27,7 @@ pub struct Vector2 {
 pub struct Profile {
     pub owner: Owner,
     #[max_len(limits::NAME)]
-    pub name: alloc::string::String,
+    pub name: anchor_lang::String,
 }
 
 #[account(borsh)]
@@ -56,6 +56,12 @@ pub struct CompoundArrayLengths {
     pub subtractive: [u64; limits::SUB_N - 1],
 }
 
+#[derive(InitSpace)]
+pub struct AnchorVecSpace {
+    #[max_len(limits::ITEMS)]
+    pub items: anchor_lang::Vec<u8>,
+}
+
 #[program]
 pub mod init_space_usability {
     use super::*;
@@ -68,13 +74,14 @@ pub mod init_space_usability {
         require_space::<Image>(12)?;
         require_space::<PointCloud>(32)?;
         require_space::<CompoundArrayLengths>(80)?;
+        require_space::<AnchorVecSpace>(8)?;
         Ok(())
     }
 
     #[discrim = 1]
     pub fn init_profile(ctx: &mut Context<InitProfile>) -> Result<()> {
         ctx.accounts.profile.owner = *ctx.accounts.payer.account().address();
-        ctx.accounts.profile.name = alloc::string::String::from("init-space");
+        ctx.accounts.profile.name = "init-space".into();
         Ok(())
     }
 
