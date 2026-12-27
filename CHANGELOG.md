@@ -49,6 +49,7 @@ The minor version will be incremented upon a breaking change and the patch versi
 - ts: Reject truncated fixed-width borsh values instead of decoding them to a smaller number or a different address ([#5321](https://github.com/otter-sec/anchor/pull/5321)).
 - cli: Prevent --final from transferring the upgrade authority to a new pubkey ([#5296](https://github.com/otter-sec/anchor/pull/5296)).
 - lang: Keep the generic parameters of enums in `#[derive(InitSpace)]`, so a generic enum compiles ([#5377](https://github.com/otter-sec/anchor/pull/5377)).
+- lang: Allow `rent_exempt = skip` with `init` and `init_if_needed` ([#5472](https://github.com/otter-sec/anchor/pull/5472)).
 
 ### Breaking
 
