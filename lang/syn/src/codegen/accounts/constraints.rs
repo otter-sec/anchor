@@ -8,10 +8,13 @@ pub fn generate(f: &Field, accs: &AccountsStruct) -> proc_macro2::TokenStream {
     let constraints = linearize(&f.constraints);
     let anchor_rent = private_ident("__anchor_rent");
 
-    let rent = if constraints
-        .iter()
-        .any(|c| matches!(c, Constraint::RentExempt(ConstraintRentExempt::Enforce)))
-    {
+    // `init` funds the account, so it needs the rent even if the check is skipped.
+    let rent = if constraints.iter().any(|c| {
+        matches!(
+            c,
+            Constraint::Init(_) | Constraint::RentExempt(ConstraintRentExempt::Enforce)
+        )
+    }) {
         quote! { let #anchor_rent = Rent::get()?; }
     } else {
         quote! {}
