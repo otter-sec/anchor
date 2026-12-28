@@ -202,7 +202,7 @@ export class ProgramError extends Error {
     readonly msg: string,
     readonly logs?: string[]
   ) {
-    super();
+    super(`${code}: ${msg}`);
     if (logs) {
       this._programErrorStack = ProgramErrorStack.parse(logs);
     }

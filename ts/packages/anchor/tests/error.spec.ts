@@ -1,4 +1,4 @@
-import { ProgramErrorStack, AnchorError } from "../src/error";
+import { ProgramErrorStack, AnchorError, ProgramError } from "../src/error";
 
 describe("ProgramErrorStack", () => {
   test("basic", () => {
@@ -134,6 +134,20 @@ describe("ProgramErrorStack", () => {
       "888E49S65VpyDmydi6juT7tsSwNyD3ZEVkV8te1rL3iH",
       "ERRM6YCMsccM22TEaPuu35KVU4iCY3GLCz4qMsKLYReE",
     ]);
+  });
+});
+
+describe("ProgramError", () => {
+  it("includes the error code in message but keeps toString() unchanged", () => {
+    const error = ProgramError.parse(
+      new Error("custom program error: 0x1770"),
+      new Map([[6000, "Counter is full"]])
+    )!;
+
+    expect(error.message).toBe("6000: Counter is full");
+    expect(error.code).toBe(6000);
+    expect(error.msg).toBe("Counter is full");
+    expect(String(error)).toBe("Counter is full");
   });
 });
 
