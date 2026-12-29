@@ -14,7 +14,7 @@ pub fn gen_idl_print_fn_constant(item: &syn::ItemConst) -> TokenStream {
     let no_docs = get_no_docs();
 
     let name = item.ident.to_string();
-    let expr = &item.expr;
+    let ident = &item.ident;
     let fn_name = format_ident!("__anchor_private_print_idl_const_{}", name.to_snake_case());
 
     let docs = match docs::parse(&item.attrs) {
@@ -30,7 +30,8 @@ pub fn gen_idl_print_fn_constant(item: &syn::ItemConst) -> TokenStream {
                     name: #name.into(),
                     docs: #docs,
                     ty: #ty,
-                    value: format!("{:?}", #expr),
+                    // By name: the bare expression would lose the declared type
+                    value: format!("{:?}", #ident),
                 }
             },
         ),

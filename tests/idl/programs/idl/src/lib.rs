@@ -15,6 +15,12 @@ pub const BYTE_STR: u8 = b't';
 #[constant]
 pub const BYTES_STR: &[u8] = b"test";
 
+#[constant]
+pub const U64_LARGE: u64 = 1_000_000_000_000;
+
+#[constant]
+pub const U64_NOT_ZERO: u64 = !0;
+
 pub const NO_IDL: u16 = 55;
 
 #[program]
