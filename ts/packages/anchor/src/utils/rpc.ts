@@ -159,7 +159,9 @@ export async function simulateTransaction(
   includeAccounts?: boolean | Array<PublicKey>
 ): Promise<RpcResponseAndContext<SimulatedTransactionResponse>> {
   if (signers && signers.length > 0) {
-    transaction.sign(...signers);
+    transaction.feePayer = transaction.feePayer ?? signers[0].publicKey;
+    // `sign` would drop the wallet signature that is already there.
+    transaction.partialSign(...signers);
   }
 
   // @ts-expect-error
