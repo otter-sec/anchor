@@ -1,6 +1,15 @@
-import { Connection, PublicKey, VersionedTransaction } from "@solana/web3.js";
+import {
+  Connection,
+  Keypair,
+  PublicKey,
+  SystemProgram,
+  Transaction,
+  VersionedTransaction,
+} from "@solana/web3.js";
+import NodeWallet from "../src/nodewallet";
 import { AnchorProvider, Wallet } from "../src/provider";
 import { isVersionedTransaction } from "../src/utils/common";
+import { simulateTransaction } from "../src/utils/rpc";
 
 // A v1 message containing two accounts and one instruction. Version 1
 // transactions place their signatures after the message.
@@ -118,5 +127,69 @@ describe("AnchorProvider transaction-v1 support", () => {
         );
       }
     });
+  });
+});
+
+describe("simulate with signers", () => {
+  const payer = Keypair.generate();
+  const newAccount = Keypair.generate();
+
+  function createAccountTx(): Transaction {
+    const tx = new Transaction().add(
+      SystemProgram.createAccount({
+        fromPubkey: payer.publicKey,
+        newAccountPubkey: newAccount.publicKey,
+        lamports: 1,
+        space: 0,
+        programId: SystemProgram.programId,
+      })
+    );
+    tx.recentBlockhash = "GfVcyD5tT6Aua4yzGiVy5gM2y2qXmZRr5GnMaCu2FQVc";
+    return tx;
+  }
+
+  function mockConnection() {
+    const rpcRequest = jest.fn().mockResolvedValue({
+      jsonrpc: "2.0",
+      id: "1",
+      result: { context: { slot: 1 }, value: { err: null, logs: [] } },
+    });
+    const connection = {
+      commitment: "processed",
+      _rpcRequest: rpcRequest,
+    } as unknown as Connection;
+    const simulated = () => {
+      const [encoded, config] = rpcRequest.mock.calls[0][1];
+      expect(config.sigVerify).toBe(true);
+      return Transaction.from(Buffer.from(encoded, "base64"));
+    };
+    return { connection, simulated };
+  }
+
+  it("keeps the wallet signature next to the extra signer's", async () => {
+    const { connection, simulated } = mockConnection();
+    const provider = new AnchorProvider(connection, new NodeWallet(payer));
+
+    await provider.simulate(createAccountTx(), [newAccount]);
+
+    const tx = simulated();
+    expect(tx.signatures.map((s) => s.publicKey.toBase58())).toEqual([
+      payer.publicKey.toBase58(),
+      newAccount.publicKey.toBase58(),
+    ]);
+    expect(tx.verifySignatures()).toBe(true);
+  });
+
+  it("uses the first signer as the fee payer when none is set", async () => {
+    const { connection, simulated } = mockConnection();
+
+    await simulateTransaction(connection, createAccountTx(), [
+      payer,
+      newAccount,
+    ]);
+
+    const tx = simulated();
+    expect(tx.feePayer?.equals(payer.publicKey)).toBe(true);
+    expect(tx.verifySignatures()).toBe(true);
   });
 });
