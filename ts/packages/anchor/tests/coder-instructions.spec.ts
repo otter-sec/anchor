@@ -812,4 +812,50 @@ describe("coder.instructions", () => {
     // bounded number of attempts, far fewer than an unbounded loop.
     assert.ok(attempts > 0 && attempts <= 20, `attempts ${attempts}`);
   });
+
+  test("Formats array argument data instead of reporting 'unknown'", () => {
+    const idl: Idl = {
+      address: "Test111111111111111111111111111111111111111",
+      metadata: {
+        name: "test",
+        version: "0.0.0",
+        spec: "0.1.0",
+      },
+      instructions: [
+        {
+          name: "initialize",
+          discriminator: [0, 1, 2, 3, 4, 5, 6, 7],
+          accounts: [],
+          args: [
+            { name: "bytes", type: { array: ["u8", 3] } },
+            {
+              name: "points",
+              type: { array: [{ defined: { name: "Point" } }, 2] },
+            },
+          ],
+        },
+      ],
+      types: [
+        {
+          name: "Point",
+          type: {
+            kind: "struct",
+            fields: [{ name: "x", type: "u8" }],
+          },
+        },
+      ],
+    };
+    const coder = new BorshCoder(idl);
+
+    const data = { bytes: [1, 2, 3], points: [{ x: 1 }, { x: 2 }] };
+    const encoded = coder.instruction.encode("initialize", data);
+    const decoded = coder.instruction.decode(encoded);
+    assert.ok(decoded !== null);
+    const formatted = coder.instruction.format(decoded, []);
+
+    assert.deepStrictEqual(
+      formatted?.args.map((arg) => arg.data),
+      ["[1, 2, 3]", "[{ x: 1 }, { x: 2 }]"]
+    );
+  });
 });

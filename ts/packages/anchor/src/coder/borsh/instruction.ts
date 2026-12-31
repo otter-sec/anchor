@@ -13,6 +13,7 @@ import {
   IdlAccount,
   IdlInstructionAccountItem,
   IdlTypeVec,
+  IdlTypeArray,
   IdlInstructionAccounts,
   IdlDiscriminator,
 } from "../../idl.js";
@@ -557,6 +558,21 @@ class InstructionFormatter {
           .map((d) =>
             this.formatIdlData(
               { name: "", type: (<IdlTypeVec>idlField.type).vec },
+              d,
+              types
+            )
+          )
+          .join(", ") +
+        "]"
+      );
+    }
+    if ("array" in idlField.type) {
+      return (
+        "[" +
+        (<Array<any>>data)
+          .map((d) =>
+            this.formatIdlData(
+              { name: "", type: (<IdlTypeArray>idlField.type).array[0] },
               d,
               types
             )
